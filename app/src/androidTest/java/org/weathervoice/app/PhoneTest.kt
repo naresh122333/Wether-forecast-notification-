@@ -41,6 +41,7 @@ import org.weathervoice.app.core.Place
 import org.weathervoice.app.core.Rules
 import org.weathervoice.app.data.Lang
 import org.weathervoice.app.data.Locator
+import org.weathervoice.app.data.RawWeather
 import org.weathervoice.app.data.Store
 import org.weathervoice.app.data.Weather
 import org.weathervoice.app.ui.MainActivity
@@ -445,20 +446,24 @@ class PhoneTest {
         )))
     }
 
-    /** Leaves the app with one alert that real weather always sets off: warmer than -50 degrees. */
+    /**
+     * Leaves the app with one alert that real weather always sets off: warmer than -50 degrees. Its forecast
+     * is two hours old, so the app wants a new one, but has something to go by without a connection.
+     */
     @Test fun seedWarning() {
         Store(app).quietOn = false
         seed(Place("warn", "Hyderabad", 17.38, 78.46, rules = Rules(
             dailyTimes = listOf((LocalTime.now().hour + 12) % 24 * 60), rain = off, wind = off, hot = Limit(true, -50),
-        )))
+        )), ageHours = 2)
     }
 
     /** Adds a place that already has a forecast, as on a phone in use, so a slow weather service cannot spoil the test. */
-    private fun seed(p: Place) {
+    private fun seed(p: Place, ageHours: Int = 0) {
         val store = Store(app)
         store.add(p)
         fakeWeather()
         Weather.refresh(store, p)
+        store.weather(p.id)!!.let { store.saveWeather(p.id, RawWeather(it.fetchedMs - ageHours * 3600_000L, it.forecast, it.air)) }
         app.getSharedPreferences("weather_voice", Context.MODE_PRIVATE).edit().commit() // to disk before the test ends
     }
 

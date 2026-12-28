@@ -18,27 +18,30 @@ import org.weathervoice.app.data.Store
 import java.time.ZoneId
 
 object Scheduler {
-    private const val REGULAR = 1
-    private const val SOON = 2
+    private const val REGULAR = 3
+    const val WHEN_ONLINE = 2
+    private const val OLD_REGULAR = 1 // in version 1.0 it ran only with a connection
 
     /** Call when the app opens, after a restart and after settings change. */
     fun ensure(context: Context) {
         val jobs = context.getSystemService(JobScheduler::class.java)
+        jobs.cancel(OLD_REGULAR)
         if (Store(context).places().isEmpty()) {
             jobs.cancelAll()
         } else if (jobs.getPendingJob(REGULAR) == null) {
+            // Without a connection it still warns from the saved forecast: storms are when networks fail.
             jobs.schedule(job(context, REGULAR).setPeriodic(30 * 60_000L).build())
         }
         scheduleNextDaily(context)
     }
 
-    /** One check as soon as there is a connection. */
-    fun checkSoon(context: Context) {
-        context.getSystemService(JobScheduler::class.java).schedule(job(context, SOON).build())
+    /** One check as soon as there is a connection, to replace a forecast that could not be refreshed. */
+    fun checkWhenOnline(context: Context) {
+        context.getSystemService(JobScheduler::class.java)
+            .schedule(job(context, WHEN_ONLINE).setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY).build())
     }
 
-    private fun job(c: Context, id: Int) = JobInfo.Builder(id, ComponentName(c, CheckJob::class.java))
-        .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY).setPersisted(true)
+    private fun job(c: Context, id: Int) = JobInfo.Builder(id, ComponentName(c, CheckJob::class.java)).setPersisted(true)
 
     fun canBeExact(c: Context) =
         Build.VERSION.SDK_INT < 31 || c.getSystemService(AlarmManager::class.java).canScheduleExactAlarms()
@@ -98,7 +101,7 @@ class AlarmReceiver : BroadcastReceiver() {
         }
         Log.i("Scheduler", "Time for a daily forecast")
         Scheduler.scheduleNextDaily(context)
-        if (!VoiceService.start(context, VoiceService.CHECK)) Scheduler.checkSoon(context)
+        if (!VoiceService.start(context, VoiceService.CHECK)) Scheduler.checkWhenOnline(context)
     }
 }
 
@@ -109,16 +112,19 @@ class SystemReceiver : BroadcastReceiver() {
     }
 }
 
-/** The regular half-hourly check. */
+/** The regular half-hourly check, and the extra one when a connection returns. */
 class CheckJob : JobService() {
     @Volatile private var speaker: Speaker? = null
 
     override fun onStartJob(params: JobParameters): Boolean {
         Thread {
-            var retry = false
+            var again = false
             try {
                 val result = Checker.run(this, Checker.REGULAR_MAX_AGE_MS)
-                retry = result.needsRetry
+                if (result.stale) {
+                    // Repeating the extra check itself leaves growing pauses while the service is down.
+                    if (params.jobId == Scheduler.WHEN_ONLINE) again = true else Scheduler.checkWhenOnline(this)
+                }
                 Scheduler.scheduleNextDaily(this)
                 if (result.speech.isNotEmpty() && !Scheduler.speak(this, result.speech)) {
                     // Heard only up to Android 16, and a job lasts 10 minutes at most.
@@ -129,7 +135,7 @@ class CheckJob : JobService() {
             } catch (e: RuntimeException) {
                 Log.e("CheckJob", "Check failed", e)
             } finally {
-                jobFinished(params, retry)
+                jobFinished(params, again)
             }
         }.start()
         return true

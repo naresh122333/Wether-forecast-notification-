@@ -39,9 +39,9 @@ battery_limits() { # on | off
 deep_sleep() {
   adb shell dumpsys battery unplug
   adb shell dumpsys deviceidle enable > /dev/null
-  local answer; answer=$(adb shell dumpsys deviceidle force-idle)
-  echo "$answer"
-  [[ $answer == *"forced in to deep idle"* ]]
+  adb shell dumpsys deviceidle force-idle
+  sleep 10 # or a check could slip in before the whole system is asleep, and prove nothing
+  [ "$(adb shell dumpsys deviceidle get deep | tr -d '\r')" = IDLE ] || { echo "The phone is not in deep sleep"; return 1; }
 }
 wake() { adb shell dumpsys deviceidle unforce > /dev/null; adb shell dumpsys battery reset; adb shell input keyevent KEYCODE_WAKEUP; adb shell wm dismiss-keyguard; }
 
@@ -72,8 +72,8 @@ close_app() { # home, then until the process is gone, then the screen off
 }
 
 # A place whose alert is always due, and nothing announced yet, with the app closed.
-closed_with_warning_due() {
-  network enable # in case the test before this one failed half-way
+closed_with_warning_due() { # network: enable | disable
+  network "$1"
   in_app seedWarning
   start_app
   close_app
@@ -81,7 +81,13 @@ closed_with_warning_due() {
   adb logcat -c
 }
 
-regular_check() { adb shell cmd jobscheduler run $PKG 1; }
+regular_check() { adb shell cmd jobscheduler run $PKG 3; }
+
+# What the system did with the checks, for when nothing was spoken.
+check_history() {
+  adb shell dumpsys jobscheduler 2>/dev/null | sed -n '/Job history/,/^$/p' | grep -F "$PKG" | tail -6 || true
+  adb logcat -d | grep -E "JobScheduler|JobServiceContext|ActivityManager.*$PKG" | cut -c1-220 | tail -12 || true
+}
 
 spoken() { adb logcat -d -s Speaker:I | has "Spoke 1 of 1"; }
 
@@ -103,7 +109,7 @@ expect_speech() { # seconds
     fi
     sleep 0.5
   done
-  echo "Nothing was spoken"; return 1
+  echo "Nothing was spoken"; check_history; return 1
 }
 
 # --- what is tested
@@ -143,7 +149,15 @@ daily_asleep() {
 
 warning_asleep() {
   battery_limits off; exact_alarms deny
-  closed_with_warning_due
+  closed_with_warning_due enable
+  deep_sleep
+  regular_check
+  expect_speech 60
+}
+
+warning_offline() {
+  battery_limits off; exact_alarms allow
+  closed_with_warning_due disable
   deep_sleep
   regular_check
   expect_speech 60
@@ -151,21 +165,21 @@ warning_asleep() {
 
 warning_by_alarm() {
   battery_limits on; exact_alarms allow
-  closed_with_warning_due
+  closed_with_warning_due enable
   regular_check
   expect_speech 60
 }
 
 warning_without_permissions() {
   battery_limits on; exact_alarms deny
-  closed_with_warning_due
+  closed_with_warning_due enable
   regular_check
   expect_speech 60
 }
 
 incoming_call() {
   battery_limits off; exact_alarms allow
-  closed_with_warning_due
+  closed_with_warning_due enable
   adb emu gsm call 5551234
   sleep 4
   regular_check
@@ -220,31 +234,6 @@ for _ in $(seq 1 48); do
 done
 echo "Load: $(adb shell uptime)"
 
-# --- diagnosis (temporary): do regular checks really run in deep sleep?
-net() { adb shell dumpsys connectivity 2>/dev/null | grep -E "Active default network|NetworkAgentInfo ?\{" | cut -c1-170 | head -4; }
-try() { # name, battery limits, seconds awake with the network back, seconds asleep before the check
-  echo; echo "=== TRY $1"
-  battery_limits "$2"; exact_alarms deny
-  network disable; sleep 5
-  closed_with_warning_due > /dev/null
-  sleep "$3"; echo "[awake]"; net
-  deep_sleep; sleep "$4"; echo "[asleep $(adb shell dumpsys deviceidle get deep)]"; net
-  adb logcat -c
-  regular_check; echo "check: exit $?"
-  if expect_speech 45; then echo "RESULT $1: spoken"; else echo "RESULT $1: silent"; fi
-  app_log | cut -c1-200 | head -8
-  echo "[job]"; adb shell dumpsys jobscheduler $PKG 2>/dev/null | grep -E "onstraints|Ready|ready|bucket|Doze|doze|Restricted|[Aa]ctive|[Pp]ending:" | sort | uniq -c | cut -c1-200 | head -24
-  echo "[history]"; adb shell dumpsys jobscheduler 2>/dev/null | sed -n '/Job history/,/^$/p' | grep -F weathervoice | tail -8 | cut -c1-220
-  echo "[system]"; adb logcat -d | grep -E "JobServiceContext|JobScheduler|JobConcurrency|ActivityManager.*weathervoice" | tail -10 | cut -c1-220
-}
-if [ -n "${DIAGNOSE:-}" ]; then
-  set +e
-  for n in 1 2 3; do try "falling asleep, network just back, no limits ($n)" off 0 0; done
-  for n in 1 2 3; do try "asleep for 15 s, network settled, no limits ($n)" off 20 15; done
-  try "asleep for 15 s, network settled, WITH limits (must be silent)" on 20 15
-  exit 0
-fi
-
 scenario "every language is spoken" voices
 scenario "everything inside the app" inside
 scenario "the setup buttons work" setup_steps
@@ -252,6 +241,7 @@ notifications grant
 [ "$API" -lt 31 ] || scenario "current location can be switched on by hand" location_steps
 scenario "daily forecast is spoken on time with the app closed, in deep sleep, without a connection" daily_asleep
 scenario "warning is spoken with the app closed, in deep sleep, without battery limits" warning_asleep
+scenario "warning is spoken with the app closed, in deep sleep, without a connection" warning_offline
 scenario "warning is spoken with the app closed, with battery limits but exact alarms allowed" warning_by_alarm
 scenario "warning is spoken with the app closed and neither permission" warning_without_permissions
 scenario "quiet while the phone rings, spoken after the call" incoming_call
