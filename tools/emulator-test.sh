@@ -10,13 +10,15 @@ OUT=build/phone; mkdir -p "$OUT"
 API=$(adb shell getprop ro.build.version.sdk | tr -d '\r')
 FAILED=()
 
+has() { grep "$@" > /dev/null; } # grep -q would stop reading early, which counts as a failure of the pipe
+
 app_log() { adb logcat -d -s PhoneTest Speaker Voices VoiceService CheckJob Scheduler Weather AudioHardening AndroidRuntime:E | grep -v "beginning of" || true; }
 
 scenario() { # description, function
   echo; echo "=== $1"
   local code
   set +e; (set -e; "$2"); code=$?; set -e
-  app_log | grep -vE "^\S+ \S+ +[0-9]+ +[0-9]+ [A-Z] \S+ *: \s+at " | tail -40
+  app_log | grep -vE "^\S+ \S+ +[0-9]+ +[0-9]+ [A-Z] \S+ *: \s+at " | tail -70 || true
   if [ $code -eq 0 ]; then echo "PASS: $1"; else echo "FAIL: $1"; FAILED+=("$1"); fi
 }
 
@@ -34,7 +36,11 @@ notifications() { [ "$API" -lt 33 ] || adb shell pm "$1" $PKG android.permission
 battery_limits() { # on | off
   if [ "$1" = off ]; then adb shell dumpsys deviceidle whitelist +$PKG; else adb shell dumpsys deviceidle whitelist -$PKG; fi > /dev/null
 }
-deep_sleep() { adb shell dumpsys battery unplug; adb shell dumpsys deviceidle force-idle; }
+deep_sleep() {
+  adb shell dumpsys battery unplug
+  adb shell dumpsys deviceidle enable > /dev/null
+  adb shell dumpsys deviceidle force-idle | tee /dev/stderr | has "forced in to deep idle"
+}
 wake() { adb shell dumpsys deviceidle unforce > /dev/null; adb shell dumpsys battery reset; adb shell input keyevent KEYCODE_WAKEUP; adb shell wm dismiss-keyguard; }
 
 start_app() { # with the screen on, or Android would not really open it
@@ -67,7 +73,7 @@ closed_with_warning_due() {
 
 regular_check() { adb shell cmd jobscheduler run $PKG 1; }
 
-spoken() { adb logcat -d -s Speaker:I | grep -q "Spoke 1 of 1"; }
+spoken() { adb logcat -d -s Speaker:I | has "Spoke 1 of 1"; }
 
 expect_speech() { # seconds
   local player="" end=$((SECONDS + $1))
@@ -90,7 +96,7 @@ setup_steps() { notifications revoke; exact_alarms deny; battery_limits on; in_a
 
 inside() {
   in_app addingAPlaceByHand screens alertsOnceInTheChosenLanguage realServiceAnswers searchInEveryLanguage \
-    currentLocation quietRules everyLanguageSaysSomething
+    serviceAddresses currentLocation quietRules everyLanguageSaysSomething
 }
 
 daily_asleep() {
@@ -101,7 +107,7 @@ daily_asleep() {
   deep_sleep
   adb logcat -c
   expect_speech 180
-  adb shell dumpsys notification --noredact | grep -q "daily:daily"
+  adb shell dumpsys notification --noredact | has "daily:daily"
 }
 
 warning_asleep() {
@@ -149,8 +155,8 @@ restart() {
   for _ in $(seq 1 240); do
     sleep 1
     now=$(boot_id) # without this the old system, still shutting down, would pass for the new one
-    if [ -n "$now" ] && [ "$now" != "$before" ] && adb shell dumpsys alarm 2>/dev/null | grep -q "$PKG/org.weathervoice.app.alerts.AlarmReceiver"; then
-      adb shell dumpsys jobscheduler | grep -q "$PKG/org.weathervoice.app.alerts.CheckJob"
+    if [ -n "$now" ] && [ "$now" != "$before" ] && adb shell dumpsys alarm 2>/dev/null | has "$PKG/org.weathervoice.app.alerts.AlarmReceiver"; then
+      adb shell dumpsys jobscheduler | has "$PKG/org.weathervoice.app.alerts.CheckJob"
       return
     fi
   done
@@ -169,6 +175,14 @@ adb install -r -g app/build/outputs/apk/debug/app-debug.apk
 adb install -r -g app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
 adb logcat -G 8M; adb logcat -c
 adb emu geo fix 78.46 17.38
+# A slow emulator's own launcher may stop responding and cover the app with a message about it.
+adb shell settings put global hide_error_dialogs 1
+for _ in $(seq 1 30); do # it is far too busy right after starting
+  load=$(adb shell uptime | sed -nE 's/.*load average: ([0-9]+).*/\1/p')
+  [ "${load:-0}" -lt 5 ] && break
+  sleep 5
+done
+echo "Load: $(adb shell uptime)"
 
 scenario "the setup buttons work" setup_steps
 notifications grant

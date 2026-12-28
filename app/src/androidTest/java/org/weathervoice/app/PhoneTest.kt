@@ -70,7 +70,7 @@ class PhoneTest {
             .bufferedReader().use { it.readText() }
 
     private fun find(what: BySelector, name: String): UiObject2 {
-        val found = device.wait(Until.findObject(what), 15_000)
+        val found = device.wait(Until.findObject(what), 30_000)
         if (found == null) picture("failed")
         assertNotNull("On screen: $name", found)
         return found
@@ -225,8 +225,36 @@ class PhoneTest {
             assertTrue(lang.name, hits.isNotEmpty())
             Log.i(TAG, "Search ${lang.code}: ${hits.take(2).map { "${it.name} (${it.region})" }}")
         }
-        for (local in listOf("హైదరాబాద్", "గుంటూరు", "दिल्ली", "पुणे", "சென்னை", "ಬೆಂಗಳೂರು", "കൊച്ചി", "কলকাতা")) {
-            Log.i(TAG, "Search $local: ${Weather.search(local, Lang.ENGLISH).take(2).map { "${it.name} (${it.region})" }}")
+        // Typed in the language's own letters.
+        val typed = mapOf(
+            Lang.HINDI to listOf("दिल्ली", "हैदराबाद", "लखनऊ"), Lang.TELUGU to listOf("హైదరాబాద్", "హైదరాబాదు", "గుంటూరు", "విజయవాడ"),
+            Lang.TAMIL to listOf("சென்னை", "மதுரை"), Lang.KANNADA to listOf("ಬೆಂಗಳೂರು", "ಮೈಸೂರು"),
+            Lang.MALAYALAM to listOf("കൊച്ചി"), Lang.MARATHI to listOf("पुणे", "मुंबई"), Lang.BENGALI to listOf("কলকাতা"),
+        )
+        for ((lang, names) in typed) for (name in names) {
+            Log.i(TAG, "Search ${lang.code} $name: ${Weather.search(name, lang).take(2).map { "${it.name} (${it.region})" }}")
+        }
+    }
+
+    /** Diagnosis (temporary): how fast each address of the service answers from here. */
+    @Test fun serviceAddresses() {
+        for (host in listOf("api.open-meteo.com", "geocoding-api.open-meteo.com", "air-quality-api.open-meteo.com")) {
+            val all = java.net.InetAddress.getAllByName(host)
+            Log.i(TAG, "Address $host: ${all.map { it.hostAddress }}")
+            for (a in all) {
+                val from = android.os.SystemClock.elapsedRealtime()
+                val result = try {
+                    java.net.Socket().use { raw ->
+                        raw.connect(java.net.InetSocketAddress(a, 443), 6000)
+                        val connected = android.os.SystemClock.elapsedRealtime() - from
+                        raw.soTimeout = 6000
+                        val tls = javax.net.ssl.HttpsURLConnection.getDefaultSSLSocketFactory().createSocket(raw, host, 443, true) as javax.net.ssl.SSLSocket
+                        tls.startHandshake()
+                        "connected after $connected ms, secure after ${android.os.SystemClock.elapsedRealtime() - from} ms"
+                    }
+                } catch (e: java.io.IOException) { "failed after ${android.os.SystemClock.elapsedRealtime() - from} ms: $e" }
+                Log.i(TAG, "Address ${a.hostAddress}: $result")
+            }
         }
     }
 
