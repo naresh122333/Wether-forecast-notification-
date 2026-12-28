@@ -21,6 +21,7 @@
     <string name="setup_alarms">सटीक समय के अलार्म की अनुमति दें</string>
     <string name="setup_voice">इस फ़ोन में %1$s आवाज़ इंस्टॉल करें</string>
     <string name="setup_location">लोकेशन की अनुमति हर समय दें</string>
+    <string name="setup_location_on">इस फ़ोन में लोकेशन चालू करें</string>
     <string name="fix">ठीक करें</string>
     <string name="place_name">दिखाने और पढ़ने के लिए नाम</string>
     <string name="listen_now">अभी पूर्वानुमान सुनें</string>
@@ -66,7 +67,8 @@
     <string name="phone_help_desc">कुछ फ़ोन बैकग्राउंड में ऐप बंद कर देते हैं। ऐप सेटिंग खोलकर ऑटो-स्टार्ट और बिना पाबंदी बैटरी की अनुमति दें।</string>
     <string name="attribution">मौसम डेटा: Open-Meteo.com. सूचनाएँ पूर्वानुमान पर आधारित हैं, ये सरकारी चेतावनी नहीं हैं।</string>
     <string name="location_title">बैकग्राउंड में लोकेशन</string>
-    <string name="location_body">आप जहाँ हैं वहाँ का मौसम जाँचने के लिए Weather Voice आपकी अनुमानित लोकेशन इस्तेमाल करता है, ऐप बंद होने या इस्तेमाल में न होने पर भी। यह केवल मौसम सेवा को भेजी जाती है। अगली स्क्रीन पर “हर समय अनुमति दें” चुनें।</string>
+    <string name="location_body">आप जहाँ हैं वहाँ का मौसम जाँचने के लिए Weather Voice आपकी अनुमानित लोकेशन इस्तेमाल करता है, ऐप बंद होने या इस्तेमाल में न होने पर भी। यह केवल मौसम सेवा को भेजी जाती है।</string>
+    <string name="location_always">अगली स्क्रीन पर “हर समय अनुमति दें” चुनें।</string>
     <string name="continue_label">जारी रखें</string>
     <string name="ch_daily">रोज़ का पूर्वानुमान</string>
     <string name="ch_alerts">मौसम सूचनाएँ</string>

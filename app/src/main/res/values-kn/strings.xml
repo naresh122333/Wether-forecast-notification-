@@ -21,6 +21,7 @@
     <string name="setup_alarms">ನಿಖರವಾದ ಅಲಾರಂ ಸಮಯವನ್ನು ಅನುಮತಿಸಿ</string>
     <string name="setup_voice">ಈ ಫೋನ್‌ನಲ್ಲಿ %1$s ಧ್ವನಿಯನ್ನು ಇನ್‌ಸ್ಟಾಲ್ ಮಾಡಿ</string>
     <string name="setup_location">ಸ್ಥಳದ ಅನುಮತಿಯನ್ನು ಎಲ್ಲ ಸಮಯದಲ್ಲೂ ನೀಡಿ</string>
+    <string name="setup_location_on">ಈ ಫೋನ್‌ನಲ್ಲಿ ಸ್ಥಳವನ್ನು ಆನ್ ಮಾಡಿ</string>
     <string name="fix">ಸರಿಪಡಿಸಿ</string>
     <string name="place_name">ತೋರಿಸಲು ಮತ್ತು ಓದಲು ಹೆಸರು</string>
     <string name="listen_now">ಮುನ್ಸೂಚನೆಯನ್ನು ಈಗ ಕೇಳಿ</string>
@@ -66,7 +67,8 @@
     <string name="phone_help_desc">ಕೆಲವು ಫೋನ್‌ಗಳು ಹಿನ್ನೆಲೆಯಲ್ಲಿ ಆ್ಯಪ್‌ಗಳನ್ನು ನಿಲ್ಲಿಸುತ್ತವೆ. ಆ್ಯಪ್ ಸೆಟ್ಟಿಂಗ್‌ಗಳನ್ನು ತೆರೆದು ಆಟೋ-ಸ್ಟಾರ್ಟ್ ಮತ್ತು ಮಿತಿಯಿಲ್ಲದ ಬ್ಯಾಟರಿ ಬಳಕೆಯನ್ನು ಅನುಮತಿಸಿ.</string>
     <string name="attribution">ಹವಾಮಾನ ಡೇಟಾ: Open-Meteo.com. ಎಚ್ಚರಿಕೆಗಳು ಮುನ್ಸೂಚನೆಯನ್ನು ಆಧರಿಸಿವೆ, ಇವು ಅಧಿಕೃತ ಎಚ್ಚರಿಕೆಗಳಲ್ಲ.</string>
     <string name="location_title">ಹಿನ್ನೆಲೆಯಲ್ಲಿ ಸ್ಥಳ</string>
-    <string name="location_body">ನೀವು ಇರುವ ಕಡೆಯ ಹವಾಮಾನ ಪರಿಶೀಲಿಸಲು, ಆ್ಯಪ್ ಮುಚ್ಚಿದ್ದರೂ ಅಥವಾ ಬಳಕೆಯಲ್ಲಿಲ್ಲದಿದ್ದರೂ, Weather Voice ನಿಮ್ಮ ಅಂದಾಜು ಸ್ಥಳವನ್ನು ಬಳಸುತ್ತದೆ. ಇದನ್ನು ಹವಾಮಾನ ಸೇವೆಗೆ ಮಾತ್ರ ಕಳುಹಿಸಲಾಗುತ್ತದೆ. ಮುಂದಿನ ಪರದೆಯಲ್ಲಿ “ಎಲ್ಲ ಸಮಯದಲ್ಲೂ ಅನುಮತಿಸಿ” ಆಯ್ಕೆಮಾಡಿ.</string>
+    <string name="location_body">ನೀವು ಇರುವ ಕಡೆಯ ಹವಾಮಾನ ಪರಿಶೀಲಿಸಲು, ಆ್ಯಪ್ ಮುಚ್ಚಿದ್ದರೂ ಅಥವಾ ಬಳಕೆಯಲ್ಲಿಲ್ಲದಿದ್ದರೂ, Weather Voice ನಿಮ್ಮ ಅಂದಾಜು ಸ್ಥಳವನ್ನು ಬಳಸುತ್ತದೆ. ಇದನ್ನು ಹವಾಮಾನ ಸೇವೆಗೆ ಮಾತ್ರ ಕಳುಹಿಸಲಾಗುತ್ತದೆ.</string>
+    <string name="location_always">ಮುಂದಿನ ಪರದೆಯಲ್ಲಿ “ಎಲ್ಲ ಸಮಯದಲ್ಲೂ ಅನುಮತಿಸಿ” ಆಯ್ಕೆಮಾಡಿ.</string>
     <string name="continue_label">ಮುಂದುವರಿಸಿ</string>
     <string name="ch_daily">ದೈನಂದಿನ ಮುನ್ಸೂಚನೆ</string>
     <string name="ch_alerts">ಹವಾಮಾನ ಎಚ್ಚರಿಕೆಗಳು</string>

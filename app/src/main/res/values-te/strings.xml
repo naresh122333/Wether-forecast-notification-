@@ -21,6 +21,7 @@
     <string name="setup_alarms">ఖచ్చితమైన అలారం సమయాలను అనుమతించండి</string>
     <string name="setup_voice">ఈ ఫోన్‌లో %1$s వాయిస్‌ను ఇన్‌స్టాల్ చేయండి</string>
     <string name="setup_location">లొకేషన్‌ను ఎల్లప్పుడూ అనుమతించండి</string>
+    <string name="setup_location_on">ఈ ఫోన్‌లో లొకేషన్‌ను ఆన్ చేయండి</string>
     <string name="fix">సరిచేయండి</string>
     <string name="place_name">చూపడానికి, చదవడానికి పేరు</string>
     <string name="listen_now">ఇప్పుడే సూచనను వినండి</string>
@@ -66,7 +67,8 @@
     <string name="phone_help_desc">కొన్ని ఫోన్‌లు బ్యాక్‌గ్రౌండ్‌లో యాప్‌లను ఆపేస్తాయి. యాప్ సెట్టింగ్‌లు తెరిచి ఆటో-స్టార్ట్, పరిమితి లేని బ్యాటరీ వాడకాన్ని అనుమతించండి.</string>
     <string name="attribution">వాతావరణ డేటా: Open-Meteo.com. హెచ్చరికలు అంచనాలపై ఆధారపడినవి, ఇవి అధికారిక హెచ్చరికలు కావు.</string>
     <string name="location_title">బ్యాక్‌గ్రౌండ్‌లో లొకేషన్</string>
-    <string name="location_body">మీరు ఉన్న చోట వాతావరణాన్ని తనిఖీ చేయడానికి, యాప్ మూసి ఉన్నా లేదా వాడకంలో లేకున్నా, Weather Voice మీ సుమారు లొకేషన్‌ను ఉపయోగిస్తుంది. దీన్ని వాతావరణ సేవకు మాత్రమే పంపుతుంది. తర్వాతి స్క్రీన్‌లో “ఎల్లప్పుడూ అనుమతించు” ఎంచుకోండి.</string>
+    <string name="location_body">మీరు ఉన్న చోట వాతావరణాన్ని తనిఖీ చేయడానికి, యాప్ మూసి ఉన్నా లేదా వాడకంలో లేకున్నా, Weather Voice మీ సుమారు లొకేషన్‌ను ఉపయోగిస్తుంది. దీన్ని వాతావరణ సేవకు మాత్రమే పంపుతుంది.</string>
+    <string name="location_always">తర్వాతి స్క్రీన్‌లో “ఎల్లప్పుడూ అనుమతించు” ఎంచుకోండి.</string>
     <string name="continue_label">కొనసాగించు</string>
     <string name="ch_daily">రోజువారీ వాతావరణ సూచన</string>
     <string name="ch_alerts">వాతావరణ హెచ్చరికలు</string>

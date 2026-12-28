@@ -21,6 +21,7 @@
     <string name="setup_alarms">കൃത്യമായ അലാറം സമയം അനുവദിക്കുക</string>
     <string name="setup_voice">ഈ ഫോണിൽ %1$s ശബ്ദം ഇൻസ്റ്റാൾ ചെയ്യുക</string>
     <string name="setup_location">ലൊക്കേഷൻ എല്ലായ്പ്പോഴും അനുവദിക്കുക</string>
+    <string name="setup_location_on">ഈ ഫോണിൽ ലൊക്കേഷൻ ഓണാക്കുക</string>
     <string name="fix">ശരിയാക്കുക</string>
     <string name="place_name">കാണിക്കാനും വായിക്കാനുമുള്ള പേര്</string>
     <string name="listen_now">പ്രവചനം ഇപ്പോൾ കേൾക്കുക</string>
@@ -66,7 +67,8 @@
     <string name="phone_help_desc">ചില ഫോണുകൾ പശ്ചാത്തലത്തിൽ ആപ്പുകൾ നിർത്തും. ആപ്പ് ക്രമീകരണങ്ങൾ തുറന്ന് ഓട്ടോ-സ്റ്റാർട്ടും നിയന്ത്രണമില്ലാത്ത ബാറ്ററി ഉപയോഗവും അനുവദിക്കുക.</string>
     <string name="attribution">കാലാവസ്ഥാ ഡാറ്റ: Open-Meteo.com. മുന്നറിയിപ്പുകൾ പ്രവചനത്തെ അടിസ്ഥാനമാക്കിയുള്ളതാണ്, ഔദ്യോഗിക മുന്നറിയിപ്പുകളല്ല.</string>
     <string name="location_title">പശ്ചാത്തലത്തിൽ ലൊക്കേഷൻ</string>
-    <string name="location_body">നിങ്ങൾ ഉള്ളിടത്തെ കാലാവസ്ഥ പരിശോധിക്കാൻ, ആപ്പ് അടച്ചിരുന്നാലും ഉപയോഗത്തിലില്ലെങ്കിലും, Weather Voice നിങ്ങളുടെ ഏകദേശ ലൊക്കേഷൻ ഉപയോഗിക്കുന്നു. ഇത് കാലാവസ്ഥാ സേവനത്തിലേക്ക് മാത്രമേ അയയ്ക്കൂ. അടുത്ത സ്ക്രീനിൽ “എല്ലായ്പ്പോഴും അനുവദിക്കുക” തിരഞ്ഞെടുക്കുക.</string>
+    <string name="location_body">നിങ്ങൾ ഉള്ളിടത്തെ കാലാവസ്ഥ പരിശോധിക്കാൻ, ആപ്പ് അടച്ചിരുന്നാലും ഉപയോഗത്തിലില്ലെങ്കിലും, Weather Voice നിങ്ങളുടെ ഏകദേശ ലൊക്കേഷൻ ഉപയോഗിക്കുന്നു. ഇത് കാലാവസ്ഥാ സേവനത്തിലേക്ക് മാത്രമേ അയയ്ക്കൂ.</string>
+    <string name="location_always">അടുത്ത സ്ക്രീനിൽ “എല്ലായ്പ്പോഴും അനുവദിക്കുക” തിരഞ്ഞെടുക്കുക.</string>
     <string name="continue_label">തുടരുക</string>
     <string name="ch_daily">ദിവസേനയുള്ള പ്രവചനം</string>
     <string name="ch_alerts">കാലാവസ്ഥാ മുന്നറിയിപ്പുകൾ</string>

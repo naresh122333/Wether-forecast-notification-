@@ -22,6 +22,11 @@ object Locator {
     fun allowedInBackground(c: Context) = allowed(c) &&
         (Build.VERSION.SDK_INT < 29 || granted(c, Manifest.permission.ACCESS_BACKGROUND_LOCATION))
 
+    fun switchedOn(c: Context): Boolean {
+        val lm = c.getSystemService(LocationManager::class.java) ?: return false
+        return if (Build.VERSION.SDK_INT >= 28) lm.isLocationEnabled else lm.getProviders(true).size > 1 // more than "passive"
+    }
+
     private fun granted(c: Context, p: String) = c.checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED
 
     /** Waits up to 15 seconds. Call from a background thread. */
@@ -35,8 +40,6 @@ object Locator {
         val ageMin = known?.let { (SystemClock.elapsedRealtimeNanos() - it.elapsedRealtimeNanos) / 60_000_000_000L }
         if (ageMin != null && ageMin < 20) return known
 
-        val provider = listOf("fused", LocationManager.NETWORK_PROVIDER, LocationManager.GPS_PROVIDER)
-            .firstOrNull { it in providers } ?: return known
         val latch = CountDownLatch(1)
         val found = AtomicReference<Location?>()
         val listener = object : LocationListener {
@@ -47,10 +50,11 @@ object Locator {
             @Deprecated("Deprecated in Java")
             override fun onStatusChanged(p: String?, s: Int, e: Bundle?) = Unit
         }
-        tryOrNull {
-            lm.requestLocationUpdates(provider, 0L, 0f, listener, Looper.getMainLooper())
-            latch.await(15, TimeUnit.SECONDS)
+        // All at once, first answer wins: indoors that is usually the network, without Google's help the satellites.
+        for (p in providers - LocationManager.PASSIVE_PROVIDER) {
+            tryOrNull { lm.requestLocationUpdates(p, 0L, 0f, listener, Looper.getMainLooper()) }
         }
+        latch.await(15, TimeUnit.SECONDS)
         lm.removeUpdates(listener)
         return found.get() ?: known
     }

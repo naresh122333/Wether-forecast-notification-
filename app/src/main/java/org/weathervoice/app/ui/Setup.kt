@@ -43,8 +43,11 @@ object Setup {
                 open(a, Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, packageUri(a)))
             }
         }
-        if (store.places().any { it.isCurrent } && !Locator.allowedInBackground(a)) {
-            step(a.getString(R.string.setup_location)) { askLocation(a) }
+        if (store.places().any { it.isCurrent }) {
+            if (!Locator.switchedOn(a)) {
+                step(a.getString(R.string.setup_location_on)) { open(a, Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)) }
+            }
+            if (!Locator.allowedInBackground(a)) step(a.getString(R.string.setup_location)) { askLocation(a) }
         }
         return out
     }
@@ -70,14 +73,16 @@ object Setup {
 
     /** Explains first, then asks for the background step, which Android wants asked separately. */
     fun askLocation(a: Activity) {
+        val background = Locator.allowed(a)
+        val body = a.getString(R.string.location_body) + if (background) " " + a.getString(R.string.location_always) else ""
         android.app.AlertDialog.Builder(a)
             .setTitle(a.getString(R.string.location_title))
-            .setMessage(a.getString(R.string.location_body))
+            .setMessage(body)
             .setNegativeButton(a.getString(R.string.cancel), null)
             .setPositiveButton(a.getString(R.string.continue_label)) { _, _ ->
                 val prefs = a.getSharedPreferences("setup", Context.MODE_PRIVATE)
                 val next = when {
-                    !Locator.allowed(a) -> Manifest.permission.ACCESS_COARSE_LOCATION
+                    !background -> Manifest.permission.ACCESS_COARSE_LOCATION
                     Build.VERSION.SDK_INT >= 29 -> Manifest.permission.ACCESS_BACKGROUND_LOCATION
                     else -> return@setPositiveButton
                 }

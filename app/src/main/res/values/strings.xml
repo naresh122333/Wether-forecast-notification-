@@ -22,6 +22,7 @@
     <string name="setup_alarms">Allow exact alarm times</string>
     <string name="setup_voice">Install the %1$s voice on this phone</string>
     <string name="setup_location">Allow location all the time</string>
+    <string name="setup_location_on">Turn on location on this phone</string>
     <string name="fix">Fix</string>
     <string name="place_name">Name to show and read aloud</string>
     <string name="listen_now">Read the forecast now</string>
@@ -67,7 +68,8 @@
     <string name="phone_help_desc">Some phones stop apps in the background. Open the app settings and allow auto-start and unrestricted battery use.</string>
     <string name="attribution">Weather data by Open-Meteo.com. Alerts are based on forecasts and are not official warnings.</string>
     <string name="location_title">Location in the background</string>
-    <string name="location_body">Weather Voice uses your approximate location, even when the app is closed or not in use, to check the weather where you are. It is sent only to the weather service. On the next screen, choose “Allow all the time”.</string>
+    <string name="location_body">Weather Voice uses your approximate location, even when the app is closed or not in use, to check the weather where you are. It is sent only to the weather service.</string>
+    <string name="location_always">On the next screen, choose “Allow all the time”.</string>
     <string name="continue_label">Continue</string>
     <string name="ch_daily">Daily forecast</string>
     <string name="ch_alerts">Weather alerts</string>

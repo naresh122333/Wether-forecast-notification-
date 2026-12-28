@@ -21,6 +21,7 @@
     <string name="setup_alarms">সঠিক সময়ের অ্যালার্মের অনুমতি দিন</string>
     <string name="setup_voice">এই ফোনে %1$s ভয়েস ইনস্টল করুন</string>
     <string name="setup_location">সবসময় লোকেশনের অনুমতি দিন</string>
+    <string name="setup_location_on">এই ফোনে লোকেশন চালু করুন</string>
     <string name="fix">ঠিক করুন</string>
     <string name="place_name">দেখানো ও পড়ে শোনানোর নাম</string>
     <string name="listen_now">এখনই পূর্বাভাস শুনুন</string>
@@ -66,7 +67,8 @@
     <string name="phone_help_desc">কিছু ফোন ব্যাকগ্রাউন্ডে অ্যাপ বন্ধ করে দেয়। অ্যাপ সেটিংস খুলে অটো-স্টার্ট ও সীমাহীন ব্যাটারি ব্যবহারের অনুমতি দিন।</string>
     <string name="attribution">আবহাওয়ার তথ্য: Open-Meteo.com. সতর্কতাগুলি পূর্বাভাসের উপর ভিত্তি করে তৈরি, এগুলি সরকারি সতর্কতা নয়।</string>
     <string name="location_title">ব্যাকগ্রাউন্ডে লোকেশন</string>
-    <string name="location_body">আপনি যেখানে আছেন সেখানকার আবহাওয়া দেখতে, অ্যাপ বন্ধ থাকলে বা ব্যবহার না হলেও, Weather Voice আপনার আনুমানিক অবস্থান ব্যবহার করে। এটি শুধু আবহাওয়া পরিষেবায় পাঠানো হয়। পরের স্ক্রিনে “সবসময় অনুমতি দিন” বেছে নিন।</string>
+    <string name="location_body">আপনি যেখানে আছেন সেখানকার আবহাওয়া দেখতে, অ্যাপ বন্ধ থাকলে বা ব্যবহার না হলেও, Weather Voice আপনার আনুমানিক অবস্থান ব্যবহার করে। এটি শুধু আবহাওয়া পরিষেবায় পাঠানো হয়।</string>
+    <string name="location_always">পরের স্ক্রিনে “সবসময় অনুমতি দিন” বেছে নিন।</string>
     <string name="continue_label">চালিয়ে যান</string>
     <string name="ch_daily">দৈনিক পূর্বাভাস</string>
     <string name="ch_alerts">আবহাওয়ার সতর্কতা</string>

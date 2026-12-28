@@ -9,6 +9,7 @@ import android.media.AudioManager
 import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.os.PowerManager
+import android.os.SystemClock
 import android.util.Log
 import android.widget.EditText
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -23,7 +24,7 @@ import androidx.test.uiautomator.Until
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -32,16 +33,17 @@ import org.weathervoice.app.alerts.Checker
 import org.weathervoice.app.alerts.Scheduler
 import org.weathervoice.app.alerts.Speaker
 import org.weathervoice.app.alerts.Utterance
-import org.weathervoice.app.alerts.Voices
 import org.weathervoice.app.core.Limit
 import org.weathervoice.app.core.Place
 import org.weathervoice.app.core.Rules
 import org.weathervoice.app.data.Lang
+import org.weathervoice.app.data.Locator
 import org.weathervoice.app.data.Store
 import org.weathervoice.app.data.Weather
 import org.weathervoice.app.ui.MainActivity
 import org.weathervoice.app.ui.PlaceActivity
 import org.weathervoice.app.ui.SettingsActivity
+import org.weathervoice.app.ui.Setup
 import java.io.File
 import java.time.LocalTime
 import java.util.regex.Pattern
@@ -70,10 +72,15 @@ class PhoneTest {
             .bufferedReader().use { it.readText() }
 
     private fun find(what: BySelector, name: String): UiObject2 {
-        val found = device.wait(Until.findObject(what), 30_000)
-        if (found == null) picture("failed")
-        assertNotNull("On screen: $name", found)
-        return found
+        val end = SystemClock.uptimeMillis() + 40_000
+        do {
+            device.wait(Until.findObject(what), 3_000)?.let { return it }
+            // A slow emulator's own programs stop responding now and then, and say so on top of the app.
+            assertNull("The app froze", device.findObject(By.text("Weather Voice isn't responding")))
+            device.findObject(By.res("android:id/aerr_wait"))?.click()
+        } while (SystemClock.uptimeMillis() < end)
+        picture("failed")
+        throw AssertionError("Not on screen: $name")
     }
 
     private fun tap(text: String) = find(By.text(text), text).click()
@@ -204,7 +211,7 @@ class PhoneTest {
 
     /** Uses the real service, so it also proves the addresses and field names are right. */
     @Test fun realServiceAnswers() {
-        val hit = Weather.search("Hyderabad", Lang.ENGLISH).first()
+        val hit = Weather.search(app, "Hyderabad", Lang.ENGLISH).first()
         val store = Store(app)
         val p = Place("real", hit.name, hit.lat, hit.lon)
         store.add(p)
@@ -221,7 +228,7 @@ class PhoneTest {
 
     @Test fun searchInEveryLanguage() {
         for (lang in Lang.entries) {
-            val hits = Weather.search("Hyderabad", lang)
+            val hits = Weather.search(app, "Hyderabad", lang)
             assertTrue(lang.name, hits.isNotEmpty())
             Log.i(TAG, "Search ${lang.code}: ${hits.take(2).map { "${it.name} (${it.region})" }}")
         }
@@ -232,29 +239,7 @@ class PhoneTest {
             Lang.MALAYALAM to listOf("കൊച്ചി"), Lang.MARATHI to listOf("पुणे", "मुंबई"), Lang.BENGALI to listOf("কলকাতা"),
         )
         for ((lang, names) in typed) for (name in names) {
-            Log.i(TAG, "Search ${lang.code} $name: ${Weather.search(name, lang).take(2).map { "${it.name} (${it.region})" }}")
-        }
-    }
-
-    /** Diagnosis (temporary): how fast each address of the service answers from here. */
-    @Test fun serviceAddresses() {
-        for (host in listOf("api.open-meteo.com", "geocoding-api.open-meteo.com", "air-quality-api.open-meteo.com")) {
-            val all = java.net.InetAddress.getAllByName(host)
-            Log.i(TAG, "Address $host: ${all.map { it.hostAddress }}")
-            for (a in all) {
-                val from = android.os.SystemClock.elapsedRealtime()
-                val result = try {
-                    java.net.Socket().use { raw ->
-                        raw.connect(java.net.InetSocketAddress(a, 443), 6000)
-                        val connected = android.os.SystemClock.elapsedRealtime() - from
-                        raw.soTimeout = 6000
-                        val tls = javax.net.ssl.HttpsURLConnection.getDefaultSSLSocketFactory().createSocket(raw, host, 443, true) as javax.net.ssl.SSLSocket
-                        tls.startHandshake()
-                        "connected after $connected ms, secure after ${android.os.SystemClock.elapsedRealtime() - from} ms"
-                    }
-                } catch (e: java.io.IOException) { "failed after ${android.os.SystemClock.elapsedRealtime() - from} ms: $e" }
-                Log.i(TAG, "Address ${a.hostAddress}: $result")
-            }
+            Log.i(TAG, "Search ${lang.code} $name: ${Weather.search(app, name, lang).take(2).map { "${it.name} (${it.region})" }}")
         }
     }
 
@@ -333,19 +318,48 @@ class PhoneTest {
         store.severeOverride = true
     }
 
-    /** A language without a voice must still be heard, in English. */
-    @Test fun everyLanguageSaysSomething() {
+    /** In its own voice, or in English while that is not on the phone. The Speaker log shows which. */
+    @Test fun everyLanguageIsSpoken() {
         val store = Store(app)
         store.quietOn = false
+        val missing = Lang.entries.toMutableList()
+        if (Build.VERSION.SDK_INT >= 34) { // the engine on older emulators does not know these languages
+            val end = SystemClock.uptimeMillis() + 150_000 // it downloads a voice when first asked for it
+            while (missing.isNotEmpty() && SystemClock.uptimeMillis() < end) {
+                missing.removeAll { Setup.voiceInstalled(app, it) }
+                Thread.sleep(2000)
+            }
+            Log.i(TAG, "Voices still missing: $missing")
+        }
         for (lang in Lang.entries) {
-            val o = Voices.open(app, lang)
-            assertNotNull("a speech engine", o)
-            Log.i(TAG, "Voice ${lang.code}: ${o!!.fit} ${o.tts.voice}")
-            o.tts.shutdown()
             store.language = lang
             val text = lang.wrap(app).getString(R.string.test_message)
             assertEquals(lang.name, 1, speak(Utterance(text, "This is a test.")).first)
         }
+        if (Build.VERSION.SDK_INT >= 34) assertTrue("no voice for $missing", missing.isEmpty())
+    }
+
+    /** Needs the location permission to be off. See emulator-test.sh. */
+    @Test fun currentLocationByHand() {
+        open(MainActivity::class.java)
+        tap("Add a place")
+        tap("Use my current location")
+        find(By.text("Continue"), "the explanation")
+        picture("location-why")
+        tap("Continue")
+        tap("While using the app")
+        find(By.text("Current location"), "the new place")
+        find(By.textStartsWith("High "), "its weather")
+        find(By.desc("Fix: Allow location all the time"), "the second step").click()
+        find(By.text("Continue"), "the explanation")
+        picture("location-always-why")
+        tap("Continue")
+        tap("Allow all the time")
+        picture("location-always")
+        device.pressBack()
+        find(By.text("Current location"), "home")
+        assertTrue(Locator.allowedInBackground(app))
+        assertEquals("the place set by emulator-test.sh", 17.4, Store(app).places().single().lat, 0.2)
     }
 
     /** Needs notifications, exact alarms and unlimited battery to be off. See emulator-test.sh. */

@@ -52,7 +52,7 @@ class SearchActivity : BaseActivity() {
         results.wide(waiting())
         background({
             try {
-                Weather.search(query, store.language)
+                Weather.search(this, query, store.language)
             } catch (e: IOException) {
                 null
             } catch (e: JSONException) {

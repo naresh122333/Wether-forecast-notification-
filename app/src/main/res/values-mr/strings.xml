@@ -21,6 +21,7 @@
     <string name="setup_alarms">अचूक वेळेच्या अलार्मला परवानगी द्या</string>
     <string name="setup_voice">या फोनवर %1$s आवाज इंस्टॉल करा</string>
     <string name="setup_location">लोकेशनला नेहमी परवानगी द्या</string>
+    <string name="setup_location_on">या फोनवर लोकेशन चालू करा</string>
     <string name="fix">दुरुस्त करा</string>
     <string name="place_name">दाखवण्यासाठी आणि वाचण्यासाठी नाव</string>
     <string name="listen_now">अंदाज आता ऐका</string>
@@ -66,7 +67,8 @@
     <string name="phone_help_desc">काही फोन बॅकग्राउंडमधील ॲप्स बंद करतात. ॲप सेटिंग्ज उघडून ऑटो-स्टार्ट आणि अमर्याद बॅटरी वापराला परवानगी द्या.</string>
     <string name="attribution">हवामान डेटा: Open-Meteo.com. सूचना अंदाजावर आधारित आहेत, हे अधिकृत इशारे नाहीत.</string>
     <string name="location_title">बॅकग्राउंडमध्ये लोकेशन</string>
-    <string name="location_body">तुम्ही जिथे आहात तिथले हवामान तपासण्यासाठी, ॲप बंद असताना किंवा वापरात नसतानाही, Weather Voice तुमचे अंदाजे लोकेशन वापरते. ते फक्त हवामान सेवेला पाठवले जाते. पुढच्या स्क्रीनवर “नेहमी परवानगी द्या” निवडा.</string>
+    <string name="location_body">तुम्ही जिथे आहात तिथले हवामान तपासण्यासाठी, ॲप बंद असताना किंवा वापरात नसतानाही, Weather Voice तुमचे अंदाजे लोकेशन वापरते. ते फक्त हवामान सेवेला पाठवले जाते.</string>
+    <string name="location_always">पुढच्या स्क्रीनवर “नेहमी परवानगी द्या” निवडा.</string>
     <string name="continue_label">पुढे चला</string>
     <string name="ch_daily">दररोजचा अंदाज</string>
     <string name="ch_alerts">हवामान सूचना</string>

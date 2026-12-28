@@ -39,7 +39,9 @@ battery_limits() { # on | off
 deep_sleep() {
   adb shell dumpsys battery unplug
   adb shell dumpsys deviceidle enable > /dev/null
-  adb shell dumpsys deviceidle force-idle | tee /dev/stderr | has "forced in to deep idle"
+  local answer; answer=$(adb shell dumpsys deviceidle force-idle)
+  echo "$answer"
+  [[ $answer == *"forced in to deep idle"* ]]
 }
 wake() { adb shell dumpsys deviceidle unforce > /dev/null; adb shell dumpsys battery reset; adb shell input keyevent KEYCODE_WAKEUP; adb shell wm dismiss-keyguard; }
 
@@ -76,13 +78,19 @@ regular_check() { adb shell cmd jobscheduler run $PKG 1; }
 spoken() { adb logcat -d -s Speaker:I | has "Spoke 1 of 1"; }
 
 expect_speech() { # seconds
-  local player="" end=$((SECONDS + $1))
+  local now player="" end=$((SECONDS + $1))
   while [ $SECONDS -lt $end ]; do
-    [ -n "$player" ] || player=$(adb shell dumpsys audio | grep "state:started" | grep -m1 -E "CONTENT_TYPE_SPEECH|content=1 " || true)
+    now=$(adb shell dumpsys audio | grep "state:started" | grep -E "CONTENT_TYPE_SPEECH|content=1 " | tail -1 || true)
+    player=${now:-$player}
     if spoken; then
       [ -n "$player" ] || { echo "It says it spoke, but no sound was playing"; return 1; }
       echo "sound: $(echo "$player" | xargs)"
-      if adb logcat -d | grep "AudioHardening" | grep -E "$PKG|tts"; then echo "Android muted it"; return 1; fi
+      # From Android 16 the system reports whether it muted the sound. "Would be muted" in the log
+      # is only a preview of stricter rules for apps that target Android 17.
+      if [[ $player == *mutedState:* && $player != *mutedState:none* ]] ||
+        adb logcat -d | grep "AudioHardening background playback" | grep -v "would be"; then
+        echo "Android muted it"; return 1
+      fi
       return 0
     fi
     sleep 0.5
@@ -96,7 +104,15 @@ setup_steps() { notifications revoke; exact_alarms deny; battery_limits on; in_a
 
 inside() {
   in_app addingAPlaceByHand screens alertsOnceInTheChosenLanguage realServiceAnswers searchInEveryLanguage \
-    serviceAddresses currentLocation quietRules everyLanguageSaysSomething
+    currentLocation quietRules
+}
+
+voices() { in_app everyLanguageIsSpoken; }
+
+location_steps() {
+  adb shell pm revoke $PKG android.permission.ACCESS_BACKGROUND_LOCATION
+  adb shell pm revoke $PKG android.permission.ACCESS_COARSE_LOCATION
+  in_app currentLocationByHand
 }
 
 daily_asleep() {
@@ -177,6 +193,7 @@ adb logcat -G 8M; adb logcat -c
 adb emu geo fix 78.46 17.38
 # A slow emulator's own launcher may stop responding and cover the app with a message about it.
 adb shell settings put global hide_error_dialogs 1
+[ "$API" -lt 29 ] || { adb shell cmd uimode night yes; adb shell cmd uimode night no; } > /dev/null # only then it is noticed
 for _ in $(seq 1 30); do # it is far too busy right after starting
   load=$(adb shell uptime | sed -nE 's/.*load average: ([0-9]+).*/\1/p')
   [ "${load:-0}" -lt 5 ] && break
@@ -187,11 +204,12 @@ echo "Load: $(adb shell uptime)"
 scenario "the setup buttons work" setup_steps
 notifications grant
 scenario "everything inside the app" inside
+scenario "every language is spoken" voices
+[ "$API" -lt 31 ] || scenario "current location can be switched on by hand" location_steps
 scenario "daily forecast is spoken with the app closed and the phone in deep sleep" daily_asleep
 scenario "warning is spoken with the app closed, in deep sleep, without battery limits" warning_asleep
 scenario "warning is spoken with the app closed, with battery limits but exact alarms allowed" warning_by_alarm
-# Android 17 silences apps that have neither permission.
-[ "$API" -gt 36 ] || scenario "warning is spoken with the app closed and neither permission" warning_without_permissions
+scenario "warning is spoken with the app closed and neither permission" warning_without_permissions
 scenario "quiet while the phone rings, spoken after the call" incoming_call
 save_results
 scenario "alarm and regular check are back after a restart, without opening the app" restart

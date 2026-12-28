@@ -1,6 +1,7 @@
 package org.weathervoice.app.data
 
 import android.content.Context
+import android.location.Geocoder
 import android.util.Log
 import org.weathervoice.app.core.Forecast
 import org.weathervoice.app.core.GeoResult
@@ -17,7 +18,37 @@ object Weather {
     /** Replaced in tests. */
     @Volatile var get: (String) -> String = ::httpGet
 
-    fun search(query: String, lang: Lang): List<GeoResult> = OpenMeteo.parseSearch(get(OpenMeteo.searchUrl(query, lang.code)))
+    /** The weather service knows few places by their Indian spelling, so the phone's own place finder fills in. */
+    fun search(context: Context, query: String, lang: Lang): List<GeoResult> {
+        var failure: IOException? = null
+        val found = try {
+            OpenMeteo.parseSearch(get(OpenMeteo.searchUrl(query, lang.code)))
+        } catch (e: IOException) {
+            failure = e
+            emptyList()
+        }
+        if (found.isNotEmpty()) return found
+        val more = searchWithPhone(context, query, lang)
+        if (more.isEmpty() && failure != null) throw failure
+        return more
+    }
+
+    private fun searchWithPhone(context: Context, query: String, lang: Lang): List<GeoResult> {
+        if (!Geocoder.isPresent()) return emptyList()
+        val found = try {
+            @Suppress("DEPRECATION") // the replacement needs Android 13, and this already runs in the background
+            Geocoder(context, lang.locale).getFromLocationName(query, 10).orEmpty()
+        } catch (e: IOException) {
+            Log.w(TAG, "The phone could not look up places", e)
+            emptyList()
+        }
+        return found.filter { it.hasLatitude() && it.hasLongitude() }.map { a ->
+            // The most exact name, unless it is a house number or a grid code such as 8H4X+2V.
+            val name = a.featureName?.takeIf { n -> n.any(Char::isLetter) && '+' !in n } ?: a.locality ?: query
+            val region = listOfNotNull(a.locality, a.subAdminArea, a.adminArea, a.countryName).distinct() - name
+            GeoResult(name, region.joinToString(", "), a.latitude, a.longitude)
+        }
+    }
 
     /** Downloads and stores fresh weather, or returns null if that fails. */
     fun refresh(store: Store, place: Place): Forecast? = try {
