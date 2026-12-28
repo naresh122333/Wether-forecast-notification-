@@ -123,8 +123,8 @@ class MainActivity : BaseActivity() {
         refreshing = true
         draw()
         background({
-            stale.map { Weather.locate(this, store, it) }.filter { it.hasPosition }
-                .count { Weather.refresh(store, it) == null }
+            val ready = stale.map { Weather.locate(this, store, it) }.filter { it.hasPosition }
+            ready.size - Weather.upToDate(store, ready, if (force) 0 else 15 * 60_000L).size
         }) { failed ->
             refreshing = false
             if (failed > 0 && force) toast(R.string.network_error)

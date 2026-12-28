@@ -96,6 +96,7 @@ class AlarmReceiver : BroadcastReceiver() {
             VoiceService.start(context, VoiceService.SPEAK, waiting)
             return
         }
+        Log.i("Scheduler", "Time for a daily forecast")
         Scheduler.scheduleNextDaily(context)
         if (!VoiceService.start(context, VoiceService.CHECK)) Scheduler.checkSoon(context)
     }
@@ -116,7 +117,7 @@ class CheckJob : JobService() {
         Thread {
             var retry = false
             try {
-                val result = Checker.run(this)
+                val result = Checker.run(this, Checker.REGULAR_MAX_AGE_MS)
                 retry = result.needsRetry
                 Scheduler.scheduleNextDaily(this)
                 if (result.speech.isNotEmpty() && !Scheduler.speak(this, result.speech)) {

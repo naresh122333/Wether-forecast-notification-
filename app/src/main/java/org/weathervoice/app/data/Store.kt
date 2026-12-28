@@ -50,6 +50,7 @@ class Store(context: Context) {
     fun ledger(id: String) = Ledger.decode(prefs.getString("ledger:$id", "").orEmpty())
     fun saveLedger(id: String, l: Ledger) = prefs.edit().putString("ledger:$id", l.encode()).apply()
     fun clearLedger(id: String) = prefs.edit().remove("ledger:$id").apply()
+    fun forgetWeather(id: String) = prefs.edit().remove("ledger:$id").remove("weather:$id").apply()
 
     fun lastDaily(id: String, default: Long) = prefs.getLong("daily:$id", default)
     fun setLastDaily(id: String, ms: Long) = prefs.edit().putLong("daily:$id", ms).apply()

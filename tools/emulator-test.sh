@@ -12,7 +12,7 @@ FAILED=()
 
 has() { grep "$@" > /dev/null; } # grep -q would stop reading early, which counts as a failure of the pipe
 
-app_log() { adb logcat -d -s PhoneTest Speaker Voices VoiceService CheckJob Scheduler Weather AudioHardening AndroidRuntime:E | grep -v "beginning of" || true; }
+app_log() { adb logcat -d -s PhoneTest Speaker Voices VoiceService CheckJob Checker Scheduler Weather AudioHardening AndroidRuntime:E | grep -v "beginning of" || true; }
 
 scenario() { # description, function
   echo; echo "=== $1"
@@ -66,6 +66,7 @@ close_app() { # home, then until the process is gone, then the screen off
 
 # A place whose alert is always due, and nothing announced yet, with the app closed.
 closed_with_warning_due() {
+  network enable # in case the test before this one failed half-way
   in_app seedWarning
   start_app
   close_app
@@ -115,14 +116,20 @@ location_steps() {
   in_app currentLocationByHand
 }
 
+network() { adb shell svc wifi "$1"; adb shell svc data "$1"; }
+
 daily_asleep() {
   battery_limits on; exact_alarms allow
   in_app seedDaily
+  local due; due=$(adb logcat -d -s PhoneTest:I | sed -nE 's/.*Due at ([0-9:]{5}).*/\1/p' | tail -1)
   start_app
   close_app
+  network disable
   deep_sleep
   adb logcat -c
   expect_speech 180
+  network enable
+  adb logcat -d -s Speaker:I | has -E " $due:[0-3][0-9]\..*Spoke 1 of 1" || { echo "Not within 40 seconds of $due"; return 1; }
   adb shell dumpsys notification --noredact | has "daily:daily"
   [ "$API" -lt 34 ] || adb logcat -d -s Speaker:I | has "Spoke 1 of 1 in te"
 }
@@ -211,7 +218,7 @@ scenario "everything inside the app" inside
 scenario "the setup buttons work" setup_steps
 notifications grant
 [ "$API" -lt 31 ] || scenario "current location can be switched on by hand" location_steps
-scenario "daily forecast is spoken with the app closed and the phone in deep sleep" daily_asleep
+scenario "daily forecast is spoken on time with the app closed, in deep sleep, without a connection" daily_asleep
 scenario "warning is spoken with the app closed, in deep sleep, without battery limits" warning_asleep
 scenario "warning is spoken with the app closed, with battery limits but exact alarms allowed" warning_by_alarm
 scenario "warning is spoken with the app closed and neither permission" warning_without_permissions

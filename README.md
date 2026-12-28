@@ -35,8 +35,9 @@ Android 8.0 or newer. Xiaomi, Oppo, Vivo and some others also need "auto-start" 
   switched on. Severe alerts use the alarm volume, so they are heard on silent. "Total silence" still mutes them.
 - **Repeats:** the same alert comes again after 6 hours (rain, storm, wind) or 12 hours (others), or sooner if it
   becomes severe.
-- **No connection:** alerts use the last forecast if it is under 6 hours old. Otherwise a daily forecast waits up to
-  3 hours for a connection.
+- **On time:** daily forecasts are read from the last check if it is under 45 minutes old, so they do not wait for the
+  network. Downloads are given 30 seconds; after that, alerts use the last forecast if it is under 6 hours old.
+  Without one, a daily forecast waits up to 3 hours for a connection.
 - **No voice for the language:** alerts are read in English until the voice is on the phone.
 - **What leaves the phone:** coordinates rounded to about 1 km and searched place names go to Open-Meteo. Names it
   does not know are looked up with the phone's own place finder, which is Google's on most phones.

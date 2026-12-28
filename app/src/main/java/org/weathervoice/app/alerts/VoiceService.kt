@@ -35,7 +35,7 @@ class VoiceService : Service() {
                 stayAwake(this, HOLD_MS + 5 * 60_000)
                 when (action) {
                     CHECK -> {
-                        val result = Checker.run(this)
+                        val result = Checker.run(this, Checker.DAILY_MAX_AGE_MS)
                         Scheduler.scheduleNextDaily(this)
                         if (result.needsRetry) Scheduler.checkSoon(this)
                         say(result.speech, asked = false)

@@ -198,12 +198,12 @@ class PhoneTest {
         store.quietOn = false
         store.add(Place("p", "Guntur", 16.3, 80.4))
 
-        val first = Checker.run(app).speech
+        val first = Checker.run(app, 0).speech
         assertEquals(2, first.size) // storm and heat
         assertTrue("the warning comes first", first[0].severe)
         assertTrue(first[0].text.startsWith("హెచ్చరిక. Guntur"))
         assertTrue(first[0].english.startsWith("Warning. Guntur"))
-        assertEquals("nothing is repeated", 0, Checker.run(app).speech.size)
+        assertEquals("nothing is repeated", 0, Checker.run(app, 0).speech.size)
 
         Thread.sleep(1000)
         assertEquals(2, notifications.activeNotifications.count { it.tag?.endsWith(":p") == true })
@@ -243,7 +243,7 @@ class PhoneTest {
     @Test fun realServiceAnswers() {
         val hit = Weather.search(app, "Hyderabad", Lang.ENGLISH).first()
         val store = Store(app)
-        val p = Place("real", hit.name, hit.lat, hit.lon)
+        val p = Place("real", hit.name, hit.lat, hit.lon, rules = Rules(aqi = Limit(true, 200)))
         store.add(p)
         val f = Weather.refresh(store, p)!!
         val nowSec = System.currentTimeMillis() / 1000
@@ -439,6 +439,7 @@ class PhoneTest {
         if (Build.VERSION.SDK_INT >= 34) store.language = Lang.TELUGU
         store.quietOn = false
         val due = LocalTime.now().plusSeconds(119)
+        Log.i(TAG, "Due at %02d:%02d".format(due.hour, due.minute))
         seed(Place("daily", "Hyderabad", 17.38, 78.46, rules = Rules(
             dailyTimes = listOf(due.hour * 60 + due.minute), rain = off, hot = off, wind = off,
         )))
