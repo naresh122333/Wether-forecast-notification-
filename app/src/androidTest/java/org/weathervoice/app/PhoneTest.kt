@@ -16,6 +16,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.BySelector
+import androidx.test.uiautomator.StaleObjectException
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.UiScrollable
@@ -27,7 +28,9 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TestName
 import org.junit.runner.RunWith
 import org.weathervoice.app.alerts.Checker
 import org.weathervoice.app.alerts.Scheduler
@@ -58,6 +61,8 @@ class PhoneTest {
     private val realGet = Weather.get
     private val off = Limit(false, 50)
 
+    @get:Rule val test = TestName()
+
     @Before fun clean() {
         app.getSharedPreferences("weather_voice", Context.MODE_PRIVATE).edit().clear().commit()
         app.getSharedPreferences("setup", Context.MODE_PRIVATE).edit().clear().commit()
@@ -79,11 +84,23 @@ class PhoneTest {
             assertNull("The app froze", device.findObject(By.text("Weather Voice isn't responding")))
             device.findObject(By.res("android:id/aerr_wait"))?.click()
         } while (SystemClock.uptimeMillis() < end)
-        picture("failed")
+        picture("failed-${test.methodName}")
         throw AssertionError("Not on screen: $name")
     }
 
-    private fun tap(text: String) = find(By.text(text), text).click()
+    private fun click(what: BySelector, name: String) {
+        repeat(5) {
+            try {
+                return find(what, name).click()
+            } catch (e: StaleObjectException) { // the screen was redrawn between finding and tapping
+                Thread.sleep(500)
+            }
+        }
+        throw AssertionError("Never held still: $name")
+    }
+
+    /** Dialog buttons are in capitals on some versions. */
+    private fun tap(text: String) = click(By.text(Pattern.compile(Pattern.quote(text), Pattern.CASE_INSENSITIVE)), text)
 
     private fun scrollTo(text: String) {
         UiScrollable(UiSelector().scrollable(true)).scrollIntoView(UiSelector().text(text))
@@ -137,24 +154,24 @@ class PhoneTest {
         val result = By.textContains("Telangana") // the search field itself also says Hyderabad
         find(result, "a result in Telangana")
         picture("search")
-        find(result, "a result in Telangana").click()
+        click(result, "a result in Telangana")
         find(By.textStartsWith("High "), "today's weather")
         picture("home-real")
 
         tap("Hyderabad")
         find(By.text("Daily forecast"), "the place's settings")
         tap("Add a time")
-        find(By.desc("9"), "nine on the clock").click()
+        click(By.desc("9"), "nine on the clock")
         picture("clock")
         tap("OK")
         find(By.text(Pattern.compile("(?i)9:00.am")), "the new time")
-        find(By.desc(Pattern.compile("(?i)remove 7:00.am\\?")), "remove button").click()
+        click(By.desc(Pattern.compile("(?i)remove 7:00.am\\?")), "remove button")
         tap("OK")
         assertTrue("7:00 is gone", device.wait(Until.gone(By.text(Pattern.compile("(?i)7:00.am"))), 5000))
 
         scrollTo("Air quality") // the card below, so that this one is well in view
         tap("Strong sun (UV)")
-        find(By.desc("More: UV index above"), "plus button").click()
+        click(By.desc("More: UV index above"), "plus button")
         find(By.text("9"), "the new limit")
         picture("place-real")
         val rules = Store(app).places().single().rules
@@ -344,14 +361,14 @@ class PhoneTest {
         open(MainActivity::class.java)
         tap("Add a place")
         tap("Use my current location")
-        find(By.text("Continue"), "the explanation")
+        find(By.textStartsWith("Weather Voice uses your approximate location"), "the explanation")
         picture("location-why")
         tap("Continue")
         tap("While using the app")
         find(By.text("Current location"), "the new place")
         find(By.textStartsWith("High "), "its weather")
-        find(By.desc("Fix: Allow location all the time"), "the second step").click()
-        find(By.text("Continue"), "the explanation")
+        click(By.desc("Fix: Allow location all the time"), "the second step")
+        find(By.textStartsWith("Weather Voice uses your approximate location"), "the explanation")
         picture("location-always-why")
         tap("Continue")
         tap("Allow all the time")
@@ -369,7 +386,7 @@ class PhoneTest {
         store.language = Lang.TELUGU
         store.add(Place("p", "Guntur", 16.3, 80.4))
         val telugu = Lang.TELUGU.wrap(app)
-        fun fix(what: Int) = find(By.desc("${telugu.getString(R.string.fix)}: ${telugu.getString(what)}"), "fix button").click()
+        fun fix(what: Int) = click(By.desc("${telugu.getString(R.string.fix)}: ${telugu.getString(what)}"), "fix button")
         show(MainActivity::class.java, null, "setup", "Guntur")
 
         if (Build.VERSION.SDK_INT >= 33) {
@@ -380,7 +397,7 @@ class PhoneTest {
         }
         if (Build.VERSION.SDK_INT >= 31) {
             fix(R.string.setup_alarms)
-            find(By.pkg("com.android.settings").textStartsWith("Allow setting alarms"), "Android's alarm switch").click()
+            click(By.pkg("com.android.settings").textStartsWith("Allow setting alarms"), "Android's alarm switch")
             picture("setup-alarms")
             device.pressBack()
             find(By.text("Guntur"), "home")
@@ -389,7 +406,7 @@ class PhoneTest {
         fix(R.string.setup_battery)
         find(By.res("android:id/button1"), "allow")
         picture("setup-battery")
-        find(By.res("android:id/button1"), "allow").click()
+        click(By.res("android:id/button1"), "allow")
         find(By.text("Guntur"), "home")
         Thread.sleep(1000)
         assertTrue(app.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(app.packageName))
@@ -403,9 +420,10 @@ class PhoneTest {
         }
     }
 
-    /** Leaves the app waiting for a daily forecast one to two minutes away. */
+    /** Leaves the app waiting for a daily forecast one to two minutes away, in Telugu if that voice is there. */
     @Test fun seedDaily() {
         val store = Store(app)
+        if (Build.VERSION.SDK_INT >= 34) store.language = Lang.TELUGU
         store.quietOn = false
         val due = LocalTime.now().plusSeconds(119)
         store.add(Place("daily", "Hyderabad", 17.38, 78.46, rules = Rules(

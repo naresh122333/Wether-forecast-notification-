@@ -47,8 +47,15 @@ wake() { adb shell dumpsys deviceidle unforce > /dev/null; adb shell dumpsys bat
 
 start_app() { # with the screen on, or Android would not really open it
   wake
+  # It plans its alarm and regular check now; a finished test run had cancelled them.
   adb shell am start -W -n $PKG/org.weathervoice.app.ui.MainActivity > /dev/null
-  sleep 3 # it plans its alarm and regular check now; a finished test run had cancelled them
+  # Without a first forecast there is nothing to warn about, and the free service is slow at times.
+  for i in $(seq 1 100); do
+    if adb shell run-as $PKG cat shared_prefs/weather_voice.xml | has 'name="weather:'; then return 0; fi
+    [ $((i % 35)) -ne 0 ] || adb shell am start -W -S -n $PKG/org.weathervoice.app.ui.MainActivity > /dev/null
+    sleep 1
+  done
+  echo "No forecast could be downloaded"; return 1
 }
 
 close_app() { # home, then until the process is gone, then the screen off
@@ -124,6 +131,7 @@ daily_asleep() {
   adb logcat -c
   expect_speech 180
   adb shell dumpsys notification --noredact | has "daily:daily"
+  [ "$API" -lt 34 ] || adb logcat -d -s Speaker:I | has "Spoke 1 of 1 in te"
 }
 
 warning_asleep() {
@@ -194,17 +202,21 @@ adb emu geo fix 78.46 17.38
 # A slow emulator's own launcher may stop responding and cover the app with a message about it.
 adb shell settings put global hide_error_dialogs 1
 [ "$API" -lt 29 ] || { adb shell cmd uimode night yes; adb shell cmd uimode night no; } > /dev/null # only then it is noticed
-for _ in $(seq 1 30); do # it is far too busy right after starting
+# It is far too busy right after starting, mostly with Google's own apps.
+for app in googlequicksearchbox youtube apps.youtube.music gm apps.photos apps.maps apps.messaging apps.wellbeing calendar apps.docs; do
+  adb shell pm disable-user --user 0 com.google.android.$app > /dev/null 2>&1 || true
+done
+for _ in $(seq 1 48); do
   load=$(adb shell uptime | sed -nE 's/.*load average: ([0-9]+).*/\1/p')
-  [ "${load:-0}" -lt 5 ] && break
+  [ "${load:-0}" -lt 6 ] && break
   sleep 5
 done
 echo "Load: $(adb shell uptime)"
 
+scenario "every language is spoken" voices
+scenario "everything inside the app" inside
 scenario "the setup buttons work" setup_steps
 notifications grant
-scenario "everything inside the app" inside
-scenario "every language is spoken" voices
 [ "$API" -lt 31 ] || scenario "current location can be switched on by hand" location_steps
 scenario "daily forecast is spoken with the app closed and the phone in deep sleep" daily_asleep
 scenario "warning is spoken with the app closed, in deep sleep, without battery limits" warning_asleep
