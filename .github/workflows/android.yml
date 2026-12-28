@@ -1,0 +1,74 @@
+name: Android
+
+on:
+  push:
+    paths-ignore: ['**.md']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v5
+      - name: Test, check and build
+        run: ./gradlew testDebugUnitTest lintDebug assembleDebug assembleDebugAndroidTest -PversionCode=${{ github.run_number }}
+      - name: Lint findings
+        if: always()
+        run: cat app/build/reports/lint-results-debug.txt
+      - uses: actions/upload-artifact@v6
+        with:
+          name: WeatherVoice-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
+      - uses: actions/upload-artifact@v6
+        with:
+          name: test-apk
+          path: app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+          retention-days: 1
+
+  phone:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        # Android 9 and 16 on every push; also 14 and 17 on main or when started by hand.
+        api: ${{ fromJSON((github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch') && '["28", "34", "36", "37.0"]' || '["28", "36"]') }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v7
+        with: { name: WeatherVoice-apk, path: app/build/outputs/apk/debug }
+      - uses: actions/download-artifact@v7
+        with: { name: test-apk, path: app/build/outputs/apk/androidTest/debug }
+      - name: Allow hardware acceleration and make room for the emulator
+        run: |
+          sudo rm -rf "$ANDROID_HOME/ndk"
+          echo "CORES=$(nproc)" | tee -a "$GITHUB_ENV"
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          cores: ${{ env.CORES }}
+          disable-animations: true
+          script: ./tools/emulator-test.sh
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: phone-results-${{ matrix.api }}
+          path: build/phone
+          retention-days: 7

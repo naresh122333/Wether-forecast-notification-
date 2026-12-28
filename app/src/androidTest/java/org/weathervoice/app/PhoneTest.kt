@@ -1,0 +1,466 @@
+package org.weathervoice.app
+
+import android.app.NotificationManager
+import android.content.Context
+import android.content.Intent
+import android.graphics.Bitmap
+import android.media.AudioAttributes
+import android.media.AudioManager
+import android.os.Build
+import android.os.ParcelFileDescriptor
+import android.os.PowerManager
+import android.os.SystemClock
+import android.util.Log
+import android.widget.EditText
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.uiautomator.By
+import androidx.test.uiautomator.BySelector
+import androidx.test.uiautomator.StaleObjectException
+import androidx.test.uiautomator.UiDevice
+import androidx.test.uiautomator.UiObject2
+import androidx.test.uiautomator.UiScrollable
+import androidx.test.uiautomator.UiSelector
+import androidx.test.uiautomator.Until
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TestName
+import org.junit.runner.RunWith
+import org.weathervoice.app.alerts.Checker
+import org.weathervoice.app.alerts.Scheduler
+import org.weathervoice.app.alerts.Speaker
+import org.weathervoice.app.alerts.Utterance
+import org.weathervoice.app.core.Limit
+import org.weathervoice.app.core.Place
+import org.weathervoice.app.core.Rules
+import org.weathervoice.app.data.Lang
+import org.weathervoice.app.data.Locator
+import org.weathervoice.app.data.Store
+import org.weathervoice.app.data.Weather
+import org.weathervoice.app.ui.MainActivity
+import org.weathervoice.app.ui.PlaceActivity
+import org.weathervoice.app.ui.SettingsActivity
+import org.weathervoice.app.ui.Setup
+import java.io.File
+import java.time.LocalTime
+import java.util.regex.Pattern
+
+/** Runs on a phone or emulator. tools/emulator-test.sh calls these and adds what needs the app closed. */
+@RunWith(AndroidJUnit4::class)
+class PhoneTest {
+    private val instrumentation = InstrumentationRegistry.getInstrumentation()
+    private val app: Context = instrumentation.targetContext
+    private val device = UiDevice.getInstance(instrumentation)
+    private val notifications = app.getSystemService(NotificationManager::class.java)
+    private val realGet = Weather.get
+    private val off = Limit(false, 50)
+
+    @get:Rule val test = TestName()
+
+    @Before fun clean() {
+        app.getSharedPreferences("weather_voice", Context.MODE_PRIVATE).edit().clear().commit()
+        app.getSharedPreferences("setup", Context.MODE_PRIVATE).edit().clear().commit()
+        notifications.cancelAll()
+        Store(app).languageChosen = true
+    }
+
+    @After fun restore() { Weather.get = realGet }
+
+    private fun shell(command: String): String =
+        ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand(command))
+            .bufferedReader().use { it.readText() }
+
+    private fun find(what: BySelector, name: String): UiObject2 {
+        val end = SystemClock.uptimeMillis() + 40_000
+        do {
+            device.wait(Until.findObject(what), 3_000)?.let { return it }
+            // A slow emulator's own programs stop responding now and then, and say so on top of the app.
+            assertNull("The app froze", device.findObject(By.text("Weather Voice isn't responding")))
+            device.findObject(By.res("android:id/aerr_wait"))?.click()
+        } while (SystemClock.uptimeMillis() < end)
+        picture("failed-${test.methodName}")
+        throw AssertionError("Not on screen: $name")
+    }
+
+    private fun click(what: BySelector, name: String) {
+        repeat(5) {
+            try {
+                return find(what, name).click()
+            } catch (e: StaleObjectException) { // the screen was redrawn between finding and tapping
+                Thread.sleep(500)
+            }
+        }
+        throw AssertionError("Never held still: $name")
+    }
+
+    /** Dialog buttons are in capitals on some versions. */
+    private fun tap(text: String) = click(By.text(Pattern.compile(Pattern.quote(text), Pattern.CASE_INSENSITIVE)), text)
+
+    /** Answers one of Android's permission questions, which ignore taps at first to prevent accidents. */
+    private fun answer(text: String) {
+        val button = By.text(text)
+        find(button, text)
+        repeat(5) {
+            Thread.sleep(1000)
+            device.findObject(button)?.click()
+            if (device.wait(Until.gone(button), 3000)) return
+        }
+        picture("failed-${test.methodName}")
+        throw AssertionError("The question did not go away: $text")
+    }
+
+    private fun scrollTo(text: String) {
+        UiScrollable(UiSelector().scrollable(true)).scrollIntoView(UiSelector().text(text))
+    }
+
+    /** Half size, which is plenty for looking at. */
+    private fun picture(name: String) {
+        device.waitForIdle()
+        Thread.sleep(800)
+        val shot = instrumentation.uiAutomation.takeScreenshot().copy(Bitmap.Config.ARGB_8888, false)
+        val small = Bitmap.createScaledBitmap(shot, shot.width / 2, shot.height / 2, true)
+        File(app.getExternalFilesDir(null), "$name.jpg").outputStream().use { small.compress(Bitmap.CompressFormat.JPEG, 80, it) }
+    }
+
+    private fun open(a: Class<*>, id: String? = null) = app.startActivity(
+        Intent(app, a).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK).putExtra(PlaceActivity.ID, id),
+    )
+
+    private fun show(a: Class<*>, id: String?, picture: String, waitFor: String) {
+        open(a, id)
+        find(By.textContains(waitFor), waitFor)
+        notifications.cancelAll() // or a real alert may cover the picture
+        Thread.sleep(500)
+        picture(picture)
+    }
+
+    /** 43 degrees now, and a thunderstorm in two hours. */
+    private fun fakeWeather() {
+        val now = System.currentTimeMillis() / 1000 / 3600 * 3600
+        val offset = 19800
+        val midnight = Math.floorDiv(now + offset, 86400L) * 86400 - offset
+        fun hours(f: (Int) -> Any) = (0 until 12).map(f).joinToString(",", "[", "]")
+        val forecast = """{"utc_offset_seconds":$offset,"hourly":{"time":${hours { now + it * 3600L }},
+            "temperature_2m":${hours { 43 }},"precipitation_probability":${hours { 70 }},"precipitation":${hours { 1 }},
+            "weather_code":${hours { if (it == 2) 95 else 2 }},"wind_gusts_10m":${hours { 20 }},"uv_index":${hours { 5 }}},
+            "daily":{"time":[$midnight,${midnight + 86400}],"weather_code":[95,61],"temperature_2m_max":[43,38],
+            "temperature_2m_min":[29,27],"precipitation_probability_max":[70,60]}}"""
+        Weather.get = { if ("air-quality" in it) """{"hourly":{"time":[],"us_aqi":[]}}""" else forecast }
+    }
+
+    /** The way a person does it, with the real weather service. */
+    @Test fun addingAPlaceByHand() {
+        Store(app).languageChosen = false
+        open(MainActivity::class.java)
+        find(By.text("English"), "the language question")
+        picture("first-start")
+        tap("English")
+        tap("Add a place")
+        find(By.clazz(EditText::class.java), "search field").text = "Hyderabad"
+        tap("Search")
+        val result = By.textContains("Telangana") // the search field itself also says Hyderabad
+        find(result, "a result in Telangana")
+        picture("search")
+        click(result, "a result in Telangana")
+        find(By.textStartsWith("High "), "today's weather")
+        picture("home-real")
+
+        tap("Hyderabad")
+        find(By.text("Daily forecast"), "the place's settings")
+        tap("Add a time")
+        click(By.desc("9"), "nine on the clock")
+        picture("clock")
+        tap("OK")
+        find(By.text(Pattern.compile("(?i)9:00.am")), "the new time")
+        click(By.desc(Pattern.compile("(?i)remove 7:00.am\\?")), "remove button")
+        tap("OK")
+        assertTrue("7:00 is gone", device.wait(Until.gone(By.text(Pattern.compile("(?i)7:00.am"))), 5000))
+
+        scrollTo("Air quality") // the card below, so that this one is well in view
+        tap("Strong sun (UV)")
+        click(By.desc("More: UV index above"), "plus button")
+        find(By.text("9"), "the new limit")
+        picture("place-real")
+        val rules = Store(app).places().single().rules
+        assertEquals(Rules().copy(dailyTimes = listOf(9 * 60), uv = Limit(true, 9)), rules)
+    }
+
+    @Test fun alertsOnceInTheChosenLanguage() {
+        fakeWeather()
+        val store = Store(app)
+        store.language = Lang.TELUGU
+        store.quietOn = false
+        store.add(Place("p", "Guntur", 16.3, 80.4))
+
+        val first = Checker.run(app, 0).speech
+        assertEquals(2, first.size) // storm and heat
+        assertTrue("the warning comes first", first[0].severe)
+        assertTrue(first[0].text.startsWith("హెచ్చరిక. Guntur"))
+        assertTrue(first[0].english.startsWith("Warning. Guntur"))
+        assertEquals("nothing is repeated", 0, Checker.run(app, 0).speech.size)
+
+        Thread.sleep(1000)
+        assertEquals(2, notifications.activeNotifications.count { it.tag?.endsWith(":p") == true })
+        device.openNotification()
+        Thread.sleep(1500)
+        picture("notifications")
+        device.pressBack()
+    }
+
+    @Test fun screens() {
+        fakeWeather()
+        val store = Store(app)
+        show(MainActivity::class.java, null, "empty", "Which place")
+        store.add(Place("p", "Guntur", 16.3, 80.4))
+        store.add(Place("q", "Home village", 17.1, 81.2))
+        show(MainActivity::class.java, null, "home", "43")
+        show(PlaceActivity::class.java, "p", "place", "Daily forecast")
+        show(SettingsActivity::class.java, null, "settings", "Read alerts aloud")
+        store.language = Lang.TELUGU
+        show(MainActivity::class.java, null, "home-telugu", "ప్రదేశాన్ని జోడించండి")
+        show(PlaceActivity::class.java, "p", "place-telugu", "రోజువారీ వాతావరణ సూచన")
+        if (Build.VERSION.SDK_INT >= 29) {
+            store.language = Lang.TAMIL
+            shell("cmd uimode night yes")
+            shell("settings put system font_scale 1.3")
+            try {
+                show(PlaceActivity::class.java, "p", "place-tamil-dark-large", "தினசரி முன்னறிவிப்பு")
+                show(SettingsActivity::class.java, null, "settings-tamil-dark-large", "அமைப்புகள்")
+            } finally {
+                shell("cmd uimode night no")
+                shell("settings put system font_scale 1.0")
+            }
+        }
+    }
+
+    /** Uses the real service, so it also proves the addresses and field names are right. */
+    @Test fun realServiceAnswers() {
+        val hit = Weather.search(app, "Hyderabad", Lang.ENGLISH).first()
+        val store = Store(app)
+        val p = Place("real", hit.name, hit.lat, hit.lon, rules = Rules(aqi = Limit(true, 200)))
+        store.add(p)
+        val f = Weather.refresh(store, p)!!
+        val nowSec = System.currentTimeMillis() / 1000
+        val hour = f.hourAt(nowSec)!!
+        for ((name, v) in listOf("temp" to hour.temp, "chance" to hour.rainChance, "rain" to hour.rainMm, "gust" to hour.gust, "uv" to hour.uv, "aqi" to hour.aqi)) {
+            assertFalse("$name is missing", v.isNaN())
+        }
+        assertTrue(hour.code >= 0)
+        val today = f.days.first { it.epochDay == f.localEpochDay(nowSec) }
+        assertFalse(today.high.isNaN() || today.low.isNaN() || today.rainChance.isNaN())
+    }
+
+    @Test fun searchInEveryLanguage() {
+        for (lang in Lang.entries) {
+            val hits = Weather.search(app, "Hyderabad", lang)
+            assertTrue(lang.name, hits.isNotEmpty())
+            Log.i(TAG, "Search ${lang.code}: ${hits.take(2).map { "${it.name} (${it.region})" }}")
+        }
+        // Typed in the language's own letters.
+        val typed = mapOf(
+            Lang.HINDI to listOf("दिल्ली", "हैदराबाद", "लखनऊ"), Lang.TELUGU to listOf("హైదరాబాద్", "హైదరాబాదు", "గుంటూరు", "విజయవాడ"),
+            Lang.TAMIL to listOf("சென்னை", "மதுரை"), Lang.KANNADA to listOf("ಬೆಂಗಳೂರು", "ಮೈಸೂರು"),
+            Lang.MALAYALAM to listOf("കൊച്ചി"), Lang.MARATHI to listOf("पुणे", "मुंबई"), Lang.BENGALI to listOf("কলকাতা"),
+        )
+        for ((lang, names) in typed) for (name in names) {
+            Log.i(TAG, "Search ${lang.code} $name: ${Weather.search(app, name, lang).take(2).map { "${it.name} (${it.region})" }}")
+        }
+    }
+
+    @Test fun currentLocation() {
+        val store = Store(app)
+        store.add(Place("here", "", Double.NaN, Double.NaN, isCurrent = true))
+        open(MainActivity::class.java)
+        find(By.text("Current location"), "the place")
+        val found = Weather.locate(app, store, store.places().single())
+        Log.i(TAG, "Current location found: ${found.hasPosition}")
+        // Older emulators have no provider that serves approximate location.
+        if (Build.VERSION.SDK_INT >= 31) {
+            assertTrue(found.hasPosition)
+            assertEquals("the place set by emulator-test.sh", 17.4, found.lat, 0.2)
+        }
+    }
+
+    /** How many texts were spoken, and which kinds of sound were playing meanwhile. */
+    private fun speak(u: Utterance, asked: Boolean = false): Pair<Int, Set<Int>> {
+        val audio = app.getSystemService(AudioManager::class.java)
+        val sounds = HashSet<Int>()
+        var spoken = -1
+        val t = Thread { spoken = Speaker(app).speak(listOf(u), asked, holdMs = 0) }
+        t.start()
+        while (t.isAlive) {
+            audio.activePlaybackConfigurations.mapTo(sounds) { it.audioAttributes.usage }
+            Thread.sleep(50)
+        }
+        return spoken to sounds
+    }
+
+    @Test fun quietRules() {
+        val store = Store(app)
+        store.quietOn = false
+        val normal = Utterance("This is a test of the voice.", "This is a test of the voice.")
+        val severe = normal.copy(severe = true)
+        val media = AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE
+        val alarm = AudioAttributes.USAGE_ALARM
+
+        val (count, sounds) = speak(normal)
+        assertEquals(1, count)
+        assertTrue("heard as speech: $sounds", media in sounds)
+
+        val now = LocalTime.now().let { it.hour * 60 + it.minute }
+        store.quietOn = true
+        store.quietFrom = (now + 1440 - 60) % 1440
+        store.quietTo = (now + 60) % 1440
+        checkQuiet(normal, severe, alarm)
+        store.quietOn = false
+
+        shell("cmd notification allow_dnd ${app.packageName}")
+        Thread.sleep(500)
+        val audio = app.getSystemService(AudioManager::class.java)
+        audio.ringerMode = AudioManager.RINGER_MODE_SILENT
+        try {
+            Thread.sleep(500)
+            checkQuiet(normal, severe, alarm)
+            store.respectSilent = false
+            assertEquals("allowed on silent", 1, speak(normal).first)
+        } finally {
+            audio.ringerMode = AudioManager.RINGER_MODE_NORMAL
+        }
+        store.readAloud = false
+        assertEquals("reading aloud is off", 0, speak(severe).first)
+    }
+
+    private fun checkQuiet(normal: Utterance, severe: Utterance, alarm: Int) {
+        assertEquals("a normal alert stays quiet", 0, speak(normal).first)
+        assertEquals("the user asked", 1, speak(normal, asked = true).first)
+        val (count, sounds) = speak(severe)
+        assertEquals("a severe alert speaks", 1, count)
+        assertTrue("as an alarm: $sounds", alarm in sounds)
+        val store = Store(app)
+        store.severeOverride = false
+        assertEquals("unless switched off", 0, speak(severe).first)
+        store.severeOverride = true
+    }
+
+    /** In its own voice, or in English while that is not on the phone. The Speaker log shows which. */
+    @Test fun everyLanguageIsSpoken() {
+        val store = Store(app)
+        store.quietOn = false
+        val missing = Lang.entries.toMutableList()
+        if (Build.VERSION.SDK_INT >= 34) { // the engine on older emulators does not know these languages
+            val end = SystemClock.uptimeMillis() + 150_000 // it downloads a voice when first asked for it
+            while (missing.isNotEmpty() && SystemClock.uptimeMillis() < end) {
+                missing.removeAll { Setup.voiceInstalled(app, it) }
+                Thread.sleep(2000)
+            }
+            Log.i(TAG, "Voices still missing: $missing")
+        }
+        for (lang in Lang.entries) {
+            store.language = lang
+            val text = lang.wrap(app).getString(R.string.test_message)
+            assertEquals(lang.name, 1, speak(Utterance(text, "This is a test.")).first)
+        }
+        if (Build.VERSION.SDK_INT >= 34) assertTrue("no voice for $missing", missing.isEmpty())
+    }
+
+    /** Needs the location permission to be off. See emulator-test.sh. */
+    @Test fun currentLocationByHand() {
+        open(MainActivity::class.java)
+        tap("Add a place")
+        tap("Use my current location")
+        find(By.textStartsWith("Weather Voice uses your approximate location"), "the explanation")
+        picture("location-why")
+        tap("Continue")
+        answer("While using the app")
+        find(By.text("Current location"), "the new place")
+        find(By.textStartsWith("High "), "its weather")
+        click(By.desc("Fix: Allow location all the time"), "the second step")
+        find(By.textStartsWith("Weather Voice uses your approximate location"), "the explanation")
+        picture("location-always-why")
+        tap("Continue")
+        tap("Allow all the time")
+        picture("location-always")
+        device.pressBack()
+        find(By.text("Current location"), "home")
+        assertTrue(Locator.allowedInBackground(app))
+        assertEquals("the place set by emulator-test.sh", 17.4, Store(app).places().single().lat, 0.2)
+    }
+
+    /** Needs notifications, exact alarms and unlimited battery to be off. See emulator-test.sh. */
+    @Test fun setupButtonsLeadToTheRightPlace() {
+        fakeWeather()
+        val store = Store(app)
+        store.language = Lang.TELUGU
+        store.add(Place("p", "Guntur", 16.3, 80.4))
+        val telugu = Lang.TELUGU.wrap(app)
+        fun fix(what: Int) = click(By.desc("${telugu.getString(R.string.fix)}: ${telugu.getString(what)}"), "fix button")
+        show(MainActivity::class.java, null, "setup", "Guntur")
+
+        if (Build.VERSION.SDK_INT >= 33) {
+            fix(R.string.setup_notifications)
+            answer("Allow")
+            find(By.text("Guntur"), "home")
+            assertTrue(notifications.areNotificationsEnabled())
+        }
+        if (Build.VERSION.SDK_INT >= 31) {
+            fix(R.string.setup_alarms)
+            click(By.pkg("com.android.settings").textStartsWith("Allow setting alarms"), "Android's alarm switch")
+            picture("setup-alarms")
+            device.pressBack()
+            find(By.text("Guntur"), "home")
+            assertTrue(Scheduler.canBeExact(app))
+        }
+        fix(R.string.setup_battery)
+        find(By.res("android:id/button1"), "allow")
+        picture("setup-battery")
+        click(By.res("android:id/button1"), "allow")
+        find(By.text("Guntur"), "home")
+        Thread.sleep(1000)
+        assertTrue(app.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(app.packageName))
+        val voice = device.findObject(By.desc("${telugu.getString(R.string.fix)}: ${telugu.getString(R.string.setup_voice, Lang.TELUGU.label)}"))
+        Log.i(TAG, "Telugu voice asked for: ${voice != null}")
+        if (voice != null) {
+            voice.click()
+            Thread.sleep(3000)
+            Log.i(TAG, "Voice button opened ${device.currentPackageName}")
+            picture("setup-voice")
+        }
+    }
+
+    /** Leaves the app waiting for a daily forecast one to two minutes away, in Telugu if that voice is there. */
+    @Test fun seedDaily() {
+        val store = Store(app)
+        if (Build.VERSION.SDK_INT >= 34) store.language = Lang.TELUGU
+        store.quietOn = false
+        val due = LocalTime.now().plusSeconds(119)
+        Log.i(TAG, "Due at %02d:%02d".format(due.hour, due.minute))
+        seed(Place("daily", "Hyderabad", 17.38, 78.46, rules = Rules(
+            dailyTimes = listOf(due.hour * 60 + due.minute), rain = off, hot = off, wind = off,
+        )))
+    }
+
+    /** Leaves the app with one alert that real weather always sets off: warmer than -50 degrees. */
+    @Test fun seedWarning() {
+        Store(app).quietOn = false
+        seed(Place("warn", "Hyderabad", 17.38, 78.46, rules = Rules(
+            dailyTimes = listOf((LocalTime.now().hour + 12) % 24 * 60), rain = off, wind = off, hot = Limit(true, -50),
+        )))
+    }
+
+    /** Adds a place that already has a forecast, as on a phone in use, so a slow weather service cannot spoil the test. */
+    private fun seed(p: Place) {
+        val store = Store(app)
+        store.add(p)
+        fakeWeather()
+        Weather.refresh(store, p)
+        app.getSharedPreferences("weather_voice", Context.MODE_PRIVATE).edit().commit() // to disk before the test ends
+    }
+
+    private companion object { const val TAG = "PhoneTest" }
+}

@@ -1,0 +1,195 @@
+package org.weathervoice.app.ui
+
+import android.app.Activity
+import android.content.Context
+import android.content.res.ColorStateList
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.RippleDrawable
+import android.os.Build
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.view.WindowInsets
+import android.widget.Button
+import android.widget.LinearLayout
+import android.widget.ProgressBar
+import android.widget.ScrollView
+import android.widget.Switch
+import android.widget.TextView
+import android.widget.Toast
+import org.weathervoice.app.R
+import org.weathervoice.app.alerts.Messages
+import org.weathervoice.app.data.Lang
+import org.weathervoice.app.data.Store
+import java.time.LocalTime
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
+
+/** Shared look and small building blocks for every screen. */
+abstract class BaseActivity : Activity() {
+    protected val store by lazy { Store(this) }
+    private lateinit var shownLanguage: Lang
+
+    override fun attachBaseContext(base: Context) {
+        shownLanguage = Store(base).language
+        super.attachBaseContext(shownLanguage.wrap(base))
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (store.language != shownLanguage) recreate()
+    }
+
+    /** Replaces the whole screen, keeping the scroll position when the same screen is redrawn. */
+    protected fun screen(title: String, back: Boolean, fill: LinearLayout.() -> Unit) {
+        val oldScroll = findViewById<View>(R.id.scroll)?.scrollY ?: 0
+        val root = column()
+        root.setBackgroundColor(getColor(R.color.bg))
+        root.addView(row {
+            setPadding(dp(if (back) 4 else 20), dp(10), dp(20), dp(6))
+            if (back) addView(textButton("←") { finish() }.apply {
+                textSize = 22f
+                contentDescription = getString(R.string.back)
+            }, LinearLayout.LayoutParams(dp(52), dp(52)))
+            addView(label(title, 24f, bold = true).apply {
+                if (Build.VERSION.SDK_INT >= 28) isAccessibilityHeading = true
+            }, weight())
+        })
+        val scroll = ScrollView(this).apply { id = R.id.scroll; clipToPadding = false; setPadding(0, 0, 0, dp(24)) }
+        val content = column { setPadding(dp(16), dp(4), dp(16), dp(8)); fill() }
+        scroll.addView(content)
+        root.addView(scroll, LinearLayout.LayoutParams(MATCH, 0, 1f))
+        root.setOnApplyWindowInsetsListener { v, insets ->
+            if (Build.VERSION.SDK_INT >= 30) {
+                val i = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout() or WindowInsets.Type.ime())
+                v.setPadding(i.left, i.top, i.right, i.bottom)
+                WindowInsets.CONSUMED
+            } else {
+                v.onApplyWindowInsets(insets)
+            }
+        }
+        if (Build.VERSION.SDK_INT < 30) root.fitsSystemWindows = true
+        setContentView(root)
+        if (oldScroll > 0) scroll.post { scroll.scrollTo(0, oldScroll) }
+    }
+
+    protected fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
+
+    protected fun column(fill: LinearLayout.() -> Unit = {}) =
+        LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; fill() }
+
+    protected fun row(fill: LinearLayout.() -> Unit) =
+        LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; fill() }
+
+    protected fun weight() = LinearLayout.LayoutParams(0, WRAP, 1f)
+
+    protected fun label(text: CharSequence, size: Float = 16f, bold: Boolean = false, soft: Boolean = false) =
+        TextView(this).apply {
+            this.text = text
+            textSize = size
+            setTextColor(getColor(if (soft) R.color.ink_soft else R.color.ink))
+            if (bold) typeface = Typeface.DEFAULT_BOLD
+        }
+
+    private fun rounded(color: Int, radius: Int = 16) =
+        GradientDrawable().apply { setColor(getColor(color)); cornerRadius = dp(radius).toFloat() }
+
+    private fun ripple(shape: GradientDrawable) =
+        RippleDrawable(ColorStateList.valueOf(getColor(R.color.line)), shape, null)
+
+    protected fun LinearLayout.card(color: Int = R.color.card, onClick: (() -> Unit)? = null, fill: LinearLayout.() -> Unit) {
+        val c = column { setPadding(dp(16), dp(14), dp(16), dp(14)) }
+        c.background = if (onClick == null) rounded(color) else ripple(rounded(color))
+        onClick?.let { go -> c.setOnClickListener { go() } }
+        c.fill()
+        addView(c, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(12) })
+    }
+
+    protected fun button(text: String, primary: Boolean = true, onClick: () -> Unit) = Button(this).apply {
+        this.text = text
+        isAllCaps = false
+        textSize = 16f
+        minHeight = dp(52)
+        stateListAnimator = null
+        setPadding(dp(18), dp(10), dp(18), dp(10))
+        background = ripple(rounded(if (primary) R.color.accent else R.color.card, 14).apply {
+            if (!primary) setStroke(dp(1), getColor(R.color.line))
+        })
+        setTextColor(getColor(if (primary) R.color.on_accent else R.color.accent))
+        setOnClickListener { onClick() }
+    }
+
+    /** Shown while waiting for the network. */
+    protected fun waiting(): View = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+        isIndeterminate = true
+    }
+
+    protected fun LinearLayout.wide(v: View, top: Int = 12) =
+        addView(v, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(top) })
+
+    protected fun textButton(text: String, color: Int = R.color.accent, onClick: () -> Unit) =
+        Button(this, null, android.R.attr.borderlessButtonStyle).apply {
+            this.text = text
+            isAllCaps = false
+            textSize = 16f
+            minWidth = dp(48)
+            minimumWidth = dp(48)
+            setTextColor(getColor(color))
+            setOnClickListener { onClick() }
+        }
+
+    protected fun toggle(title: String, detail: String?, on: Boolean, change: (Boolean) -> Unit): View = row {
+        minimumHeight = dp(48)
+        val sw = Switch(context).apply { isChecked = on; contentDescription = title }
+        addView(column {
+            addView(label(title))
+            detail?.let { addView(label(it, 14f, soft = true)) }
+            setPadding(0, 0, dp(12), 0)
+        }, weight())
+        addView(sw)
+        sw.setOnCheckedChangeListener { _, v -> change(v) }
+        setOnClickListener { sw.toggle() }
+    }
+
+    /** A number with minus and plus buttons. */
+    protected fun stepper(title: String, start: Int, range: IntRange, step: Int, change: (Int) -> Unit): View = row {
+        var value = start
+        val shown = label(Messages.num(value.toDouble()), 18f, bold = true).apply { gravity = Gravity.CENTER; minWidth = dp(44) }
+        fun move(by: Int) {
+            value = (value + by).coerceIn(range)
+            shown.text = Messages.num(value.toDouble())
+            change(value)
+        }
+        fun side(sign: String, name: Int, by: Int) = textButton(sign) { move(by) }.apply {
+            textSize = 22f
+            contentDescription = "${getString(name)}: $title"
+        }
+        addView(label(title, soft = true), weight())
+        addView(side("−", R.string.less, -step), LinearLayout.LayoutParams(dp(48), dp(48)))
+        addView(shown)
+        addView(side("+", R.string.more, step), LinearLayout.LayoutParams(dp(48), dp(48)))
+    }
+
+    protected fun clock(minutes: Int): String = LocalTime.of(minutes / 60, minutes % 60)
+        .format(DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withLocale(store.language.locale))
+
+    protected fun pickTime(start: Int, done: (Int) -> Unit) = android.app.TimePickerDialog(
+        this, { _, h, m -> done(h * 60 + m) }, start / 60, start % 60, android.text.format.DateFormat.is24HourFormat(this),
+    ).show()
+
+    protected fun toast(text: Int) = Toast.makeText(this, getString(text), Toast.LENGTH_LONG).show()
+
+    /** Runs [work] off the main thread, then [done] on it if the screen is still there. */
+    protected fun <T> background(work: () -> T, done: (T) -> Unit) {
+        Thread {
+            val r = work()
+            runOnUiThread { if (!isDestroyed) done(r) }
+        }.start()
+    }
+
+    protected companion object {
+        const val MATCH = ViewGroup.LayoutParams.MATCH_PARENT
+        const val WRAP = ViewGroup.LayoutParams.WRAP_CONTENT
+    }
+}
