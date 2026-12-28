@@ -131,7 +131,7 @@ expect_speech() { # seconds
 setup_steps() { notifications revoke; exact_alarms deny; battery_limits on; in_app setupButtonsLeadToTheRightPlace; }
 
 inside() {
-  in_app addingAPlaceByHand screens alertsOnceInTheChosenLanguage realServiceAnswers searchInEveryLanguage \
+  in_app addingAPlaceByHand homeShowsWhatABackgroundCheckBrings screens alertsOnceInTheChosenLanguage realServiceAnswers searchInEveryLanguage \
     currentLocation quietRules
 }
 

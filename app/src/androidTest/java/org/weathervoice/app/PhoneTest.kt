@@ -25,6 +25,7 @@ import androidx.test.uiautomator.Until
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -49,6 +50,7 @@ import org.weathervoice.app.ui.PlaceActivity
 import org.weathervoice.app.ui.SettingsActivity
 import org.weathervoice.app.ui.Setup
 import java.io.File
+import java.io.IOException
 import java.time.LocalTime
 import java.util.regex.Pattern
 
@@ -212,6 +214,19 @@ class PhoneTest {
         Thread.sleep(1500)
         picture("notifications")
         device.pressBack()
+    }
+
+    /** The home screen used to miss weather that arrived while it was being drawn. */
+    @Test fun homeShowsWhatABackgroundCheckBrings() {
+        Weather.get = { throw IOException("no connection") }
+        val store = Store(app)
+        store.add(Place("p", "Guntur", 16.3, 80.4))
+        open(MainActivity::class.java)
+        find(By.text("No weather data yet"), "a place without weather")
+        Thread.sleep(2000) // the screen's own attempt has failed by now
+        fakeWeather()
+        assertNotNull(Weather.refresh(store, store.place("p")!!)) // as a background check does
+        find(By.textContains("43°"), "the weather, without touching the screen")
     }
 
     @Test fun screens() {
