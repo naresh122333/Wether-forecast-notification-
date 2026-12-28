@@ -1,0 +1,112 @@
+package org.weathervoice.app.alerts
+
+import android.app.AlarmManager
+import android.app.PendingIntent
+import android.app.job.JobInfo
+import android.app.job.JobParameters
+import android.app.job.JobScheduler
+import android.app.job.JobService
+import android.content.BroadcastReceiver
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.os.Build
+import android.util.Log
+import org.weathervoice.app.core.DailySchedule
+import org.weathervoice.app.data.Store
+import java.time.ZoneId
+
+object Scheduler {
+    private const val REGULAR = 1
+    private const val SOON = 2
+
+    /** Call when the app opens, after a restart and after settings change. */
+    fun ensure(context: Context) {
+        val jobs = context.getSystemService(JobScheduler::class.java)
+        if (Store(context).places().isEmpty()) {
+            jobs.cancelAll()
+        } else if (jobs.getPendingJob(REGULAR) == null) {
+            jobs.schedule(job(context, REGULAR).setPeriodic(30 * 60_000L).build())
+        }
+        scheduleNextDaily(context)
+    }
+
+    /** One check as soon as there is a connection. */
+    fun checkSoon(context: Context) {
+        context.getSystemService(JobScheduler::class.java).schedule(job(context, SOON).build())
+    }
+
+    private fun job(c: Context, id: Int) = JobInfo.Builder(id, ComponentName(c, CheckJob::class.java))
+        .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY).setPersisted(true)
+
+    fun canBeExact(c: Context) =
+        Build.VERSION.SDK_INT < 31 || c.getSystemService(AlarmManager::class.java).canScheduleExactAlarms()
+
+    fun scheduleNextDaily(context: Context) {
+        val alarms = context.getSystemService(AlarmManager::class.java)
+        val intent = PendingIntent.getBroadcast(
+            context, 0, Intent(context, AlarmReceiver::class.java),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        val times = Store(context).places().filter { it.rules.dailyOn }.flatMap { it.rules.dailyTimes }
+        val next = DailySchedule.next(times, System.currentTimeMillis(), ZoneId.systemDefault())
+        if (next == null) {
+            alarms.cancel(intent)
+            return
+        }
+        try {
+            if (canBeExact(context)) {
+                alarms.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next, intent)
+                return
+            }
+        } catch (e: SecurityException) { // permission withdrawn in between
+            Log.w("Scheduler", "Exact alarm refused", e)
+        }
+        alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next, intent)
+    }
+}
+
+/** A daily forecast is due. */
+class AlarmReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent?) {
+        Scheduler.scheduleNextDaily(context)
+        if (!VoiceService.start(context, VoiceService.CHECK)) Scheduler.checkSoon(context)
+    }
+}
+
+/** Restart, app update, clock change, or exact alarms just allowed: set the alarm again. */
+class SystemReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent?) = Scheduler.ensure(context)
+}
+
+/** The regular half-hourly check. */
+class CheckJob : JobService() {
+    @Volatile private var speaker: Speaker? = null
+
+    override fun onStartJob(params: JobParameters): Boolean {
+        Thread {
+            var retry = false
+            try {
+                val result = Checker.run(this)
+                retry = result.needsRetry
+                Scheduler.scheduleNextDaily(this)
+                if (result.speech.isNotEmpty() && !VoiceService.start(this, VoiceService.SPEAK, result.speech)) {
+                    // Still allowed to speak from here, but a job lasts 10 minutes at most.
+                    val s = Speaker(this)
+                    speaker = s
+                    s.speak(result.speech, asked = false, holdMs = 5 * 60_000L)
+                }
+            } catch (e: RuntimeException) {
+                Log.e("CheckJob", "Check failed", e)
+            } finally {
+                jobFinished(params, retry)
+            }
+        }.start()
+        return true
+    }
+
+    override fun onStopJob(params: JobParameters): Boolean {
+        speaker?.cancel()
+        return true
+    }
+}

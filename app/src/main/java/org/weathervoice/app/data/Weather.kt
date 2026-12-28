@@ -1,0 +1,70 @@
+package org.weathervoice.app.data
+
+import android.content.Context
+import android.util.Log
+import org.weathervoice.app.core.Forecast
+import org.weathervoice.app.core.GeoResult
+import org.weathervoice.app.core.OpenMeteo
+import org.weathervoice.app.core.Place
+import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.URL
+
+/** Network access to the weather service. Call from a background thread. */
+object Weather {
+    private const val TAG = "Weather"
+
+    /** Replaced in tests. */
+    @Volatile var get: (String) -> String = ::httpGet
+
+    fun search(query: String): List<GeoResult> = OpenMeteo.parseSearch(get(OpenMeteo.searchUrl(query)))
+
+    /** Downloads and stores fresh weather, or returns null if that fails. */
+    fun refresh(store: Store, place: Place): Forecast? = try {
+        val raw = get(OpenMeteo.forecastUrl(place.lat, place.lon))
+        val air = try {
+            get(OpenMeteo.airUrl(place.lat, place.lon))
+        } catch (e: IOException) {
+            Log.w(TAG, "No air quality this time", e)
+            null
+        }
+        val parsed = OpenMeteo.parseForecast(raw, air)
+        store.saveWeather(place.id, RawWeather(System.currentTimeMillis(), raw, air))
+        parsed
+    } catch (e: Exception) { // offline, or an answer that is not the expected JSON
+        Log.w(TAG, "Weather download failed", e)
+        null
+    }
+
+    fun cached(store: Store, id: String, maxAgeMs: Long): Forecast? {
+        val w = store.weather(id) ?: return null
+        if (System.currentTimeMillis() - w.fetchedMs !in 0..maxAgeMs) return null
+        return OpenMeteo.parseForecast(w.forecast, w.air)
+    }
+
+    /** Refreshes the phone's position first if this place follows the phone. */
+    fun locate(context: Context, store: Store, place: Place): Place {
+        if (!place.isCurrent) return place
+        val here = Locator.current(context) ?: return place
+        if (place.hasPosition) {
+            val moved = FloatArray(1)
+            android.location.Location.distanceBetween(place.lat, place.lon, here.latitude, here.longitude, moved)
+            // Somewhere else: what was announced there says nothing about here.
+            if (moved[0] > 30_000) store.clearLedger(place.id)
+        }
+        store.update(place.id) { it.copy(lat = here.latitude, lon = here.longitude) }
+        return store.place(place.id) ?: place
+    }
+
+    private fun httpGet(url: String): String {
+        val c = URL(url).openConnection() as HttpURLConnection
+        try {
+            c.connectTimeout = 15_000
+            c.readTimeout = 15_000
+            if (c.responseCode != 200) throw IOException("HTTP ${c.responseCode}")
+            return c.inputStream.bufferedReader().use { it.readText() }
+        } finally {
+            c.disconnect()
+        }
+    }
+}

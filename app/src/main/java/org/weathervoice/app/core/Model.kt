@@ -1,0 +1,100 @@
+package org.weathervoice.app.core
+
+import org.json.JSONArray
+import org.json.JSONObject
+
+enum class AlertType { STORM, RAIN, HOT, COLD, WIND, UV, AQI }
+
+/** An alert the user can switch on, with the value that triggers it. */
+data class Limit(val on: Boolean, val value: Int) {
+    fun toJson(): JSONObject = JSONObject().put("on", on).put("value", value)
+
+    companion object {
+        fun from(o: JSONObject?, default: Limit) =
+            if (o == null) default else Limit(o.optBoolean("on", default.on), o.optInt("value", default.value))
+    }
+}
+
+/** Alert settings of one place. Daily times are minutes after midnight, phone time. */
+data class Rules(
+    val dailyOn: Boolean = true,
+    val dailyTimes: List<Int> = listOf(7 * 60),
+    val leadHours: Int = 3,
+    val rain: Limit = Limit(true, 50),
+    val hot: Limit = Limit(true, 40),
+    val cold: Limit = Limit(false, 10),
+    val wind: Limit = Limit(true, 50),
+    val uv: Limit = Limit(false, 8),
+    val aqi: Limit = Limit(false, 200),
+) {
+    fun toJson(): JSONObject = JSONObject()
+        .put("dailyOn", dailyOn)
+        .put("dailyTimes", JSONArray(dailyTimes))
+        .put("leadHours", leadHours)
+        .put("rain", rain.toJson()).put("hot", hot.toJson()).put("cold", cold.toJson())
+        .put("wind", wind.toJson()).put("uv", uv.toJson()).put("aqi", aqi.toJson())
+
+    companion object {
+        fun from(o: JSONObject): Rules {
+            val d = Rules()
+            val times = o.optJSONArray("dailyTimes")
+            return Rules(
+                dailyOn = o.optBoolean("dailyOn", d.dailyOn),
+                dailyTimes = times?.let { a -> List(a.length()) { a.getInt(it) } } ?: d.dailyTimes,
+                leadHours = o.optInt("leadHours", d.leadHours),
+                rain = Limit.from(o.optJSONObject("rain"), d.rain),
+                hot = Limit.from(o.optJSONObject("hot"), d.hot),
+                cold = Limit.from(o.optJSONObject("cold"), d.cold),
+                wind = Limit.from(o.optJSONObject("wind"), d.wind),
+                uv = Limit.from(o.optJSONObject("uv"), d.uv),
+                aqi = Limit.from(o.optJSONObject("aqi"), d.aqi),
+            )
+        }
+    }
+}
+
+data class Place(
+    val id: String,
+    /** Empty for the current location until the user names it. */
+    val name: String,
+    val lat: Double,
+    val lon: Double,
+    val isCurrent: Boolean = false,
+    val rules: Rules = Rules(),
+) {
+    /** The current location has no coordinates until the phone first reports them. */
+    val hasPosition get() = !lat.isNaN() && !lon.isNaN()
+
+    fun toJson(): JSONObject = JSONObject()
+        .put("id", id).put("name", name).put("isCurrent", isCurrent).put("rules", rules.toJson())
+        .apply { if (hasPosition) put("lat", lat).put("lon", lon) }
+
+    companion object {
+        fun from(o: JSONObject) = Place(
+            o.getString("id"), o.optString("name"), o.optDouble("lat"), o.optDouble("lon"),
+            o.optBoolean("isCurrent"), Rules.from(o.optJSONObject("rules") ?: JSONObject()),
+        )
+    }
+}
+
+data class GeoResult(val name: String, val region: String, val lat: Double, val lon: Double)
+
+/** Missing readings are NaN, so every comparison with them is false. Times are epoch seconds. */
+data class Hour(
+    val time: Long,
+    val temp: Double = Double.NaN,
+    val rainChance: Double = Double.NaN,
+    val rainMm: Double = Double.NaN,
+    val code: Int = -1,
+    val gust: Double = Double.NaN,
+    val uv: Double = Double.NaN,
+    val aqi: Double = Double.NaN,
+)
+
+data class Day(val epochDay: Long, val code: Int, val high: Double, val low: Double, val rainChance: Double)
+
+data class Forecast(val offsetSeconds: Int, val hours: List<Hour>, val days: List<Day>) {
+    fun hourAt(nowSec: Long): Hour? = hours.lastOrNull { it.time <= nowSec }?.takeIf { nowSec - it.time < 7200 }
+    fun localEpochDay(nowSec: Long): Long = Math.floorDiv(nowSec + offsetSeconds, 86400L)
+    fun localHour(nowSec: Long): Int = (Math.floorMod(nowSec + offsetSeconds, 86400L) / 3600).toInt()
+}
