@@ -77,9 +77,13 @@ closed_with_warning_due() { # network: enable | disable
   in_app seedWarning
   adb logcat -c
   start_app
-  # Android runs the first check by itself soon after the app opens. Let it finish speaking, or it could be
-  # taken for the check that the test starts later.
+  # Android runs the first check by itself soon after the app opens, and the app asks for another once the
+  # network is back. Finish the first and cancel the other, or they could be taken for the check under test.
   for _ in $(seq 1 60); do if spoken; then break; fi; sleep 1; done
+  close_app
+  echo "[checks that ran before the test]"; adb logcat -d -s Checker:I Speaker:I | grep -v "beginning of" || true
+  adb shell dumpsys jobscheduler | grep -oE "JOB #[^ ]*/[0-9]+: .*$PKG/" | sort -u || true
+  adb shell cmd jobscheduler cancel $PKG 2 || true
   close_app
   adb shell "run-as $PKG sed -i '/ledger:/d' shared_prefs/weather_voice.xml"
   adb logcat -c
