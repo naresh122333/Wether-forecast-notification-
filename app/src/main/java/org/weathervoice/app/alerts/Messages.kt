@@ -12,10 +12,12 @@ import kotlin.math.roundToInt
 
 /** Text to speak, with English for phones that lack the chosen voice. */
 data class Utterance(val text: String, val english: String, val severe: Boolean = false) {
-    fun encode() = JSONObject().put("t", text).put("e", english).put("s", severe).toString()
+    private fun encode() = JSONObject().put("t", text).put("e", english).put("s", severe).toString()
 
     companion object {
-        fun decode(s: String) = JSONObject(s).run { Utterance(getString("t"), getString("e"), getBoolean("s")) }
+        private fun decode(s: String) = JSONObject(s).run { Utterance(getString("t"), getString("e"), getBoolean("s")) }
+        fun decode(all: Array<String>?) = all.orEmpty().map(::decode)
+        fun encode(all: List<Utterance>) = all.map { it.encode() }.toTypedArray()
     }
 }
 

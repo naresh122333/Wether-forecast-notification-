@@ -18,8 +18,9 @@ object OpenMeteo {
     fun airUrl(lat: Double, lon: Double) = "https://air-quality-api.open-meteo.com/v1/air-quality?${at(lat, lon)}" +
         "&hourly=us_aqi&timezone=auto&timeformat=unixtime&forecast_days=2"
 
-    fun searchUrl(query: String) = "https://geocoding-api.open-meteo.com/v1/search?count=10&format=json&name=" +
-        URLEncoder.encode(query.trim(), "UTF-8")
+    /** Names come back in [language] where the service knows them, otherwise in English. */
+    fun searchUrl(query: String, language: String) = "https://geocoding-api.open-meteo.com/v1/search?count=10&format=json" +
+        "&language=$language&name=" + URLEncoder.encode(query.trim(), "UTF-8")
 
     fun parseForecast(forecast: String, air: String?): Forecast {
         val root = JSONObject(forecast)

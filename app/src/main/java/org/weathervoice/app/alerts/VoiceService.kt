@@ -29,7 +29,7 @@ class VoiceService : Service() {
             }
         }
         val action = intent?.action
-        val texts = intent?.getStringArrayExtra(TEXTS).orEmpty().map(Utterance::decode)
+        val texts = Utterance.decode(intent?.getStringArrayExtra(TEXTS))
         worker.execute {
             try {
                 when (action) {
@@ -87,7 +87,7 @@ class VoiceService : Service() {
         fun start(c: Context, action: String, texts: List<Utterance> = emptyList()): Boolean = try {
             c.startForegroundService(
                 Intent(c, VoiceService::class.java).setAction(action)
-                    .putExtra(TEXTS, texts.map { it.encode() }.toTypedArray()),
+                    .putExtra(TEXTS, Utterance.encode(texts)),
             )
             true
         } catch (e: IllegalStateException) { // ForegroundServiceStartNotAllowedException on Android 12+

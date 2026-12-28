@@ -5,12 +5,12 @@ plugins {
 
 android {
     namespace = "org.weathervoice.app"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "org.weathervoice.app"
         minSdk = 26
-        targetSdk = 35
+        targetSdk = 36
         // CI passes its run number so each APK installs as an update over the last one.
         versionCode = (findProperty("versionCode") as String?)?.toInt() ?: 1
         versionName = "1.0"
@@ -38,7 +38,7 @@ android {
     kotlinOptions { jvmTarget = "17" }
     // Languages are chosen inside the app, so all of them must ship in every install.
     bundle { language { enableSplit = false } }
-    lint { abortOnError = true }
+    lint { abortOnError = true; textReport = true }
 }
 
 dependencies {

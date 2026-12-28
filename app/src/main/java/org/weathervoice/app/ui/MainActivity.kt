@@ -29,9 +29,9 @@ class MainActivity : BaseActivity() {
         Scheduler.ensure(this)
         draw()
         refresh(force = false)
-        Setup.checkVoice(this, store.language) { available ->
-            if (!isDestroyed && voiceMissing == available) {
-                voiceMissing = !available
+        background({ Setup.voiceInstalled(this, store.language) }) { installed ->
+            if (voiceMissing == installed) {
+                voiceMissing = !installed
                 draw()
             }
         }
@@ -112,9 +112,8 @@ class MainActivity : BaseActivity() {
     }
 
     /** Updates what is on screen. Alerts are left to the background check. */
-    private fun refresh(force: Boolean) {
-        val places = store.places()
-        val stale = places.filter { force || Weather.cached(store, it.id, 15 * 60_000L) == null }
+    private fun refresh(force: Boolean, except: Set<String> = emptySet()) {
+        val stale = store.places().filter { it.id !in except && (force || Weather.cached(store, it.id, 15 * 60_000L) == null) }
         if (refreshing || stale.isEmpty()) return
         refreshing = true
         background({
@@ -124,6 +123,8 @@ class MainActivity : BaseActivity() {
             refreshing = false
             if (failed > 0 && force) toast(R.string.network_error)
             draw()
+            // A place added while this was running.
+            refresh(force = false, except = except + stale.map { it.id })
         }
     }
 }

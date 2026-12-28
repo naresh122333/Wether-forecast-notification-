@@ -11,6 +11,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import android.os.SystemClock
 import android.util.Log
 import org.weathervoice.app.core.DailySchedule
 import org.weathervoice.app.data.Store
@@ -64,11 +65,37 @@ object Scheduler {
         }
         alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next, intent)
     }
+
+    /**
+     * Hands texts found by the regular check to [VoiceService]. From Android 17 only a foreground
+     * service is heard in the background, and Android lets one start from there only if the app has no
+     * battery limits or an exact alarm has just gone off. False if neither is allowed.
+     */
+    fun speak(context: Context, texts: List<Utterance>): Boolean {
+        if (VoiceService.start(context, VoiceService.SPEAK, texts)) return true
+        if (!canBeExact(context)) return false
+        val intent = PendingIntent.getBroadcast(
+            context, 1, Intent(context, AlarmReceiver::class.java).putExtra(VoiceService.TEXTS, Utterance.encode(texts)),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        return try {
+            context.getSystemService(AlarmManager::class.java)
+                .setExactAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, SystemClock.elapsedRealtime(), intent)
+            true
+        } catch (e: SecurityException) { // permission withdrawn in between
+            false
+        }
+    }
 }
 
-/** A daily forecast is due. */
+/** A daily forecast is due, or a warning is waiting to be spoken. */
 class AlarmReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
+        val waiting = Utterance.decode(intent?.getStringArrayExtra(VoiceService.TEXTS))
+        if (waiting.isNotEmpty()) {
+            VoiceService.start(context, VoiceService.SPEAK, waiting)
+            return
+        }
         Scheduler.scheduleNextDaily(context)
         if (!VoiceService.start(context, VoiceService.CHECK)) Scheduler.checkSoon(context)
     }
@@ -90,8 +117,8 @@ class CheckJob : JobService() {
                 val result = Checker.run(this)
                 retry = result.needsRetry
                 Scheduler.scheduleNextDaily(this)
-                if (result.speech.isNotEmpty() && !VoiceService.start(this, VoiceService.SPEAK, result.speech)) {
-                    // Still allowed to speak from here, but a job lasts 10 minutes at most.
+                if (result.speech.isNotEmpty() && !Scheduler.speak(this, result.speech)) {
+                    // Heard only up to Android 16, and a job lasts 10 minutes at most.
                     val s = Speaker(this)
                     speaker = s
                     s.speak(result.speech, asked = false, holdMs = 5 * 60_000L)

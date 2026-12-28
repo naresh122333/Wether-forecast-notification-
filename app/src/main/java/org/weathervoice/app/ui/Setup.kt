@@ -7,6 +7,7 @@ import android.app.NotificationManager
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.PowerManager
@@ -14,6 +15,7 @@ import android.provider.Settings
 import android.speech.tts.TextToSpeech
 import org.weathervoice.app.R
 import org.weathervoice.app.alerts.Scheduler
+import org.weathervoice.app.alerts.Voices
 import org.weathervoice.app.data.Lang
 import org.weathervoice.app.data.Locator
 import org.weathervoice.app.data.Store
@@ -22,7 +24,7 @@ import org.weathervoice.app.data.Store
 object Setup {
     class Step(val title: String, val fix: () -> Unit)
 
-    /** What is still missing. [voiceMissing] comes from [checkVoice]. */
+    /** What is still missing. [voiceMissing] comes from [voiceInstalled]. */
     fun missing(a: Activity, store: Store, voiceMissing: Boolean): List<Step> {
         val out = ArrayList<Step>()
         fun step(title: String, fix: () -> Unit) { out += Step(title, fix) }
@@ -89,11 +91,26 @@ object Setup {
 
     fun openAppSettings(a: Activity) = open(a, Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, packageUri(a)))
 
+    /** Google's engine has all the languages offered here, so it is where a missing voice comes from. */
     fun installVoice(a: Activity) {
-        try {
-            a.startActivity(Intent(TextToSpeech.Engine.ACTION_INSTALL_TTS_DATA))
-        } catch (e: ActivityNotFoundException) {
-            open(a, Intent("com.android.settings.TTS_SETTINGS"))
+        val installed = try {
+            a.packageManager.getPackageInfo(Voices.GOOGLE, 0)
+            true
+        } catch (e: PackageManager.NameNotFoundException) {
+            false
+        }
+        val choices = if (installed) {
+            listOf(Intent(TextToSpeech.Engine.ACTION_INSTALL_TTS_DATA).setPackage(Voices.GOOGLE))
+        } else {
+            listOf(Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=${Voices.GOOGLE}")))
+        } + Intent("com.android.settings.TTS_SETTINGS") + Intent(Settings.ACTION_SETTINGS)
+        for (i in choices) {
+            try {
+                a.startActivity(i)
+                return
+            } catch (e: ActivityNotFoundException) {
+                continue
+            }
         }
     }
 
@@ -103,17 +120,11 @@ object Setup {
         a.startActivity(Intent(Settings.ACTION_SETTINGS))
     }
 
-    /** Calls back on the main thread with whether [lang] can be spoken on this phone. */
-    fun checkVoice(c: Context, lang: Lang, done: (Boolean) -> Unit) {
-        var tts: TextToSpeech? = null
-        tts = TextToSpeech(c.applicationContext) { status ->
-            // Posted so that tts is assigned even if the engine answers immediately.
-            android.os.Handler(android.os.Looper.getMainLooper()).post {
-                val t = tts
-                done(status == TextToSpeech.SUCCESS && t != null && t.isLanguageAvailable(lang.locale) >= TextToSpeech.LANG_AVAILABLE)
-                t?.shutdown()
-            }
-        }
+    /** Whether the voice for [lang] is on this phone. Call from a background thread. */
+    fun voiceInstalled(c: Context, lang: Lang): Boolean {
+        val opened = Voices.open(c, lang) ?: return false
+        opened.tts.shutdown()
+        return opened.fit == Voices.Fit.INSTALLED
     }
 
     const val LOCATION = 2

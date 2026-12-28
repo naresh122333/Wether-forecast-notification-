@@ -17,7 +17,7 @@ object Weather {
     /** Replaced in tests. */
     @Volatile var get: (String) -> String = ::httpGet
 
-    fun search(query: String): List<GeoResult> = OpenMeteo.parseSearch(get(OpenMeteo.searchUrl(query)))
+    fun search(query: String, lang: Lang): List<GeoResult> = OpenMeteo.parseSearch(get(OpenMeteo.searchUrl(query, lang.code)))
 
     /** Downloads and stores fresh weather, or returns null if that fails. */
     fun refresh(store: Store, place: Place): Forecast? = try {

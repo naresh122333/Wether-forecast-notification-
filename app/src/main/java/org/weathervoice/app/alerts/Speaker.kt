@@ -23,6 +23,9 @@ class Speaker(private val context: Context) {
     private val audio = context.getSystemService(AudioManager::class.java)
     private val cancelled = AtomicBoolean()
 
+    /** Whether the chosen language can be spoken, as far as is known. */
+    private var native = true
+
     fun cancel() = cancelled.set(true)
 
     /**
@@ -33,19 +36,15 @@ class Speaker(private val context: Context) {
     fun speak(texts: List<Utterance>, asked: Boolean, holdMs: Long): Int {
         if (texts.isEmpty() || (!asked && !store.readAloud)) return 0
         val deadline = SystemClock.elapsedRealtime() + holdMs
-        val ready = CountDownLatch(1)
-        var status = TextToSpeech.ERROR
-        val tts = TextToSpeech(context.applicationContext) { status = it; ready.countDown() }
+        val opened = Voices.open(context, store.language) ?: return 0
+        val tts = opened.tts
         try {
-            if (!ready.await(20, TimeUnit.SECONDS) || status != TextToSpeech.SUCCESS) {
-                Log.w(TAG, "No text-to-speech engine available")
-                return 0
-            }
-            val native = tts.setLanguage(store.language.locale) >= TextToSpeech.LANG_AVAILABLE
-            if (!native) tts.setLanguage(Lang.ENGLISH.locale)
+            native = opened.fit != Voices.Fit.NONE
+            if (!native) Voices.use(tts, Lang.ENGLISH)
             tts.setSpeechRate(store.speedPercent / 100f)
-            val spoken = texts.count { u -> speakOne(tts, u, if (native) u.text else u.english, asked, deadline) }
-            Log.i(TAG, "Spoke $spoken of ${texts.size}, chosen voice available: $native")
+            if (!asked) SystemClock.sleep(1000) // let the notification sound finish
+            val spoken = texts.count { u -> speakOne(tts, u, asked, deadline) }
+            Log.i(TAG, "Spoke $spoken of ${texts.size} in ${if (native) store.language.code else "en (fallback)"}")
             return spoken
         } finally {
             tts.stop()
@@ -53,7 +52,7 @@ class Speaker(private val context: Context) {
         }
     }
 
-    private fun speakOne(tts: TextToSpeech, u: Utterance, text: String, asked: Boolean, deadline: Long): Boolean {
+    private fun speakOne(tts: TextToSpeech, u: Utterance, asked: Boolean, deadline: Long): Boolean {
         while (!cancelled.get()) {
             // Decided again after every wait: quiet hours may have begun during the call.
             val gate = gate(u.severe, asked)
@@ -63,10 +62,14 @@ class Speaker(private val context: Context) {
                     if (SystemClock.elapsedRealtime() >= deadline) return false
                     SystemClock.sleep(3000)
                 }
-                Gate.SPEAK, Gate.SPEAK_LOUD -> when (play(tts, text, gate == Gate.SPEAK_LOUD)) {
+                Gate.SPEAK, Gate.SPEAK_LOUD -> when (play(tts, if (native) u.text else u.english, gate == Gate.SPEAK_LOUD)) {
                     Played.DONE -> return true
-                    Played.FAILED -> return false
                     Played.CALL_STARTED -> Unit // go round again and wait for it to end
+                    Played.FAILED -> {
+                        // An online voice without a connection, or one still downloading: English beats silence.
+                        if (!native || Voices.use(tts, Lang.ENGLISH) == Voices.Fit.NONE) return false
+                        native = false
+                    }
                 }
             }
         }

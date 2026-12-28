@@ -75,6 +75,6 @@ class SettingsActivity : BaseActivity() {
     private fun test() {
         val english = Lang.ENGLISH.wrap(this).getString(R.string.test_message)
         VoiceService.start(this, VoiceService.SPEAK_NOW, listOf(Utterance(getString(R.string.test_message), english)))
-        Setup.checkVoice(this, store.language) { ok -> if (!ok && !isDestroyed) Setup.installVoice(this) }
+        background({ Setup.voiceInstalled(this, store.language) }) { installed -> if (!installed) Setup.installVoice(this) }
     }
 }

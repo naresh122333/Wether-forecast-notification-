@@ -132,7 +132,7 @@ class CoreTest {
         assertTrue(OpenMeteo.parseSearch("""{"generationtime_ms":0.5}""").isEmpty())
         val r = OpenMeteo.parseSearch("""{"results":[{"name":"Guntur","admin1":"Andhra Pradesh","country":"India","latitude":16.3,"longitude":80.4}]}""")
         assertEquals("Andhra Pradesh, India", r.single().region)
-        assertTrue(OpenMeteo.searchUrl("New Delhi&x=1").endsWith("name=New+Delhi%26x%3D1"))
+        assertTrue(OpenMeteo.searchUrl(" New Delhi&x=1", "te").endsWith("&language=te&name=New+Delhi%26x%3D1"))
     }
 
     @Test fun placeSurvivesSaving() {

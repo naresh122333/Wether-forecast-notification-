@@ -55,7 +55,7 @@ object Notifier {
         }
         val listen = Intent(context, VoiceService::class.java).setAction(VoiceService.SPEAK_NOW)
             .setData(Uri.fromParts("alert", tag, null)) // makes each notification's button its own
-            .putExtra(VoiceService.TEXTS, arrayOf(said.encode()))
+            .putExtra(VoiceService.TEXTS, Utterance.encode(listOf(said)))
         val listenIntent = PendingIntent.getForegroundService(context, 0, listen, FLAGS)
         val n = Notification.Builder(context, channel)
             .setSmallIcon(R.drawable.ic_notify)

@@ -24,6 +24,7 @@ class SearchActivity : BaseActivity() {
         super.onCreate(state)
         screen(getString(R.string.add_place), back = true) {
             input = EditText(context).apply {
+                id = R.id.search_field // lets Android keep the text when the phone is turned
                 hint = getString(R.string.search_hint)
                 inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS
                 imeOptions = EditorInfo.IME_ACTION_SEARCH
@@ -49,7 +50,7 @@ class SearchActivity : BaseActivity() {
         getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(input.windowToken, 0)
         background({
             try {
-                Weather.search(query)
+                Weather.search(query, store.language)
             } catch (e: IOException) {
                 null
             } catch (e: JSONException) {
