@@ -75,7 +75,11 @@ close_app() { # home, then until the process is gone, then the screen off
 closed_with_warning_due() { # network: enable | disable
   network "$1"
   in_app seedWarning
+  adb logcat -c
   start_app
+  # Android runs the first check by itself soon after the app opens. Let it finish speaking, or it could be
+  # taken for the check that the test starts later.
+  for _ in $(seq 1 60); do if spoken; then break; fi; sleep 1; done
   close_app
   adb shell "run-as $PKG sed -i '/ledger:/d' shared_prefs/weather_voice.xml"
   adb logcat -c
