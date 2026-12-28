@@ -48,6 +48,9 @@ The app uses no third-party libraries. `./gradlew testDebugUnitTest lintDebug as
 `tools/emulator-test.sh` tests it on an emulator: every screen, the setup steps, and alerts being spoken with the app
 closed, in deep sleep, around a phone call and after a restart.
 
+GitHub does all of this on every push, on Android 9 and 16, and on `main` also on Android 14 and 17. Changes to
+Markdown files alone do not start it. A push takes about 30 of the account's GitHub Actions minutes, `main` about 70.
+
 ## Before publishing on the Play Store
 
 - Create a private signing key. `app/debug.keystore` is a public test key.

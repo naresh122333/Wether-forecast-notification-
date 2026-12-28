@@ -45,10 +45,17 @@ deep_sleep() {
 }
 wake() { adb shell dumpsys deviceidle unforce > /dev/null; adb shell dumpsys battery reset; adb shell input keyevent KEYCODE_WAKEUP; adb shell wm dismiss-keyguard; }
 
+alarm_planned() { adb shell dumpsys alarm 2>/dev/null | has -F "tag=*walarm*:$PKG/org.weathervoice.app.alerts.AlarmReceiver"; }
+
 start_app() { # with the screen on, or Android would not really open it
   wake
-  adb shell am start -W -n $PKG/org.weathervoice.app.ui.MainActivity > /dev/null
-  sleep 3 # it plans its alarm and regular check now; a finished test run had cancelled them
+  # Cleared, or Android may only bring back a settings page that an earlier test had opened from the app.
+  adb shell am start -W --activity-clear-task -n $PKG/org.weathervoice.app.ui.MainActivity > /dev/null
+  for _ in $(seq 1 20); do # it plans its alarm and regular check now; a finished test run had cancelled them
+    if alarm_planned; then sleep 2; return 0; fi
+    sleep 1
+  done
+  echo "The app opened, but planned no daily forecast"; return 1
 }
 
 close_app() { # home, then until the process is gone, then the screen off
@@ -179,7 +186,7 @@ restart() {
   for _ in $(seq 1 240); do
     sleep 1
     now=$(boot_id) # without this the old system, still shutting down, would pass for the new one
-    if [ -n "$now" ] && [ "$now" != "$before" ] && adb shell dumpsys alarm 2>/dev/null | has "$PKG/org.weathervoice.app.alerts.AlarmReceiver"; then
+    if [ -n "$now" ] && [ "$now" != "$before" ] && alarm_planned; then
       adb shell dumpsys jobscheduler | has "$PKG/org.weathervoice.app.alerts.CheckJob"
       return
     fi
