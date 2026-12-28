@@ -102,6 +102,19 @@ class PhoneTest {
     /** Dialog buttons are in capitals on some versions. */
     private fun tap(text: String) = click(By.text(Pattern.compile(Pattern.quote(text), Pattern.CASE_INSENSITIVE)), text)
 
+    /** Answers one of Android's permission questions, which ignore taps at first to prevent accidents. */
+    private fun answer(text: String) {
+        val button = By.text(text)
+        find(button, text)
+        repeat(5) {
+            Thread.sleep(1000)
+            device.findObject(button)?.click()
+            if (device.wait(Until.gone(button), 3000)) return
+        }
+        picture("failed-${test.methodName}")
+        throw AssertionError("The question did not go away: $text")
+    }
+
     private fun scrollTo(text: String) {
         UiScrollable(UiSelector().scrollable(true)).scrollIntoView(UiSelector().text(text))
     }
@@ -364,7 +377,7 @@ class PhoneTest {
         find(By.textStartsWith("Weather Voice uses your approximate location"), "the explanation")
         picture("location-why")
         tap("Continue")
-        tap("While using the app")
+        answer("While using the app")
         find(By.text("Current location"), "the new place")
         find(By.textStartsWith("High "), "its weather")
         click(By.desc("Fix: Allow location all the time"), "the second step")
@@ -391,7 +404,7 @@ class PhoneTest {
 
         if (Build.VERSION.SDK_INT >= 33) {
             fix(R.string.setup_notifications)
-            tap("Allow")
+            answer("Allow")
             find(By.text("Guntur"), "home")
             assertTrue(notifications.areNotificationsEnabled())
         }
@@ -426,23 +439,27 @@ class PhoneTest {
         if (Build.VERSION.SDK_INT >= 34) store.language = Lang.TELUGU
         store.quietOn = false
         val due = LocalTime.now().plusSeconds(119)
-        store.add(Place("daily", "Hyderabad", 17.38, 78.46, rules = Rules(
+        seed(Place("daily", "Hyderabad", 17.38, 78.46, rules = Rules(
             dailyTimes = listOf(due.hour * 60 + due.minute), rain = off, hot = off, wind = off,
         )))
-        commit()
     }
 
     /** Leaves the app with one alert that real weather always sets off: warmer than -50 degrees. */
     @Test fun seedWarning() {
-        val store = Store(app)
-        store.quietOn = false
-        store.add(Place("warn", "Hyderabad", 17.38, 78.46, rules = Rules(
+        Store(app).quietOn = false
+        seed(Place("warn", "Hyderabad", 17.38, 78.46, rules = Rules(
             dailyTimes = listOf((LocalTime.now().hour + 12) % 24 * 60), rain = off, wind = off, hot = Limit(true, -50),
         )))
-        commit()
     }
 
-    private fun commit() { app.getSharedPreferences("weather_voice", Context.MODE_PRIVATE).edit().commit() }
+    /** Adds a place that already has a forecast, as on a phone in use, so a slow weather service cannot spoil the test. */
+    private fun seed(p: Place) {
+        val store = Store(app)
+        store.add(p)
+        fakeWeather()
+        Weather.refresh(store, p)
+        app.getSharedPreferences("weather_voice", Context.MODE_PRIVATE).edit().commit() // to disk before the test ends
+    }
 
     private companion object { const val TAG = "PhoneTest" }
 }

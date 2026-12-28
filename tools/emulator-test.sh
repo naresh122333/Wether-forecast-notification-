@@ -47,15 +47,8 @@ wake() { adb shell dumpsys deviceidle unforce > /dev/null; adb shell dumpsys bat
 
 start_app() { # with the screen on, or Android would not really open it
   wake
-  # It plans its alarm and regular check now; a finished test run had cancelled them.
   adb shell am start -W -n $PKG/org.weathervoice.app.ui.MainActivity > /dev/null
-  # Without a first forecast there is nothing to warn about, and the free service is slow at times.
-  for i in $(seq 1 100); do
-    if adb shell run-as $PKG cat shared_prefs/weather_voice.xml | has 'name="weather:'; then return 0; fi
-    [ $((i % 35)) -ne 0 ] || adb shell am start -W -S -n $PKG/org.weathervoice.app.ui.MainActivity > /dev/null
-    sleep 1
-  done
-  echo "No forecast could be downloaded"; return 1
+  sleep 3 # it plans its alarm and regular check now; a finished test run had cancelled them
 }
 
 close_app() { # home, then until the process is gone, then the screen off
