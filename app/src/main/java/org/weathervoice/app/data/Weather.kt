@@ -56,12 +56,23 @@ object Weather {
         return store.place(place.id) ?: place
     }
 
-    private fun httpGet(url: String): String {
+    private class Refused(code: Int) : IOException("HTTP $code")
+
+    /** Tries twice, because mobile connections drop out and some network addresses do not answer. */
+    private fun httpGet(url: String): String = try {
+        httpGetOnce(url)
+    } catch (e: Refused) {
+        throw e
+    } catch (e: IOException) {
+        httpGetOnce(url)
+    }
+
+    private fun httpGetOnce(url: String): String {
         val c = URL(url).openConnection() as HttpURLConnection
         try {
-            c.connectTimeout = 15_000
+            c.connectTimeout = 10_000
             c.readTimeout = 15_000
-            if (c.responseCode != 200) throw IOException("HTTP ${c.responseCode}")
+            if (c.responseCode != 200) throw Refused(c.responseCode)
             return c.inputStream.bufferedReader().use { it.readText() }
         } finally {
             c.disconnect()

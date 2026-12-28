@@ -29,6 +29,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.weathervoice.app.alerts.Checker
+import org.weathervoice.app.alerts.Scheduler
 import org.weathervoice.app.alerts.Speaker
 import org.weathervoice.app.alerts.Utterance
 import org.weathervoice.app.alerts.Voices
@@ -43,6 +44,7 @@ import org.weathervoice.app.ui.PlaceActivity
 import org.weathervoice.app.ui.SettingsActivity
 import java.io.File
 import java.time.LocalTime
+import java.util.regex.Pattern
 
 /** Runs on a phone or emulator. tools/emulator-test.sh calls these and adds what needs the app closed. */
 @RunWith(AndroidJUnit4::class)
@@ -96,6 +98,8 @@ class PhoneTest {
     private fun show(a: Class<*>, id: String?, picture: String, waitFor: String) {
         open(a, id)
         find(By.textContains(waitFor), waitFor)
+        notifications.cancelAll() // or a real alert may cover the picture
+        Thread.sleep(500)
         picture(picture)
     }
 
@@ -117,6 +121,8 @@ class PhoneTest {
     @Test fun addingAPlaceByHand() {
         Store(app).languageChosen = false
         open(MainActivity::class.java)
+        find(By.text("English"), "the language question")
+        picture("first-start")
         tap("English")
         tap("Add a place")
         find(By.clazz(EditText::class.java), "search field").text = "Hyderabad"
@@ -130,13 +136,22 @@ class PhoneTest {
 
         tap("Hyderabad")
         find(By.text("Daily forecast"), "the place's settings")
-        scrollTo("Air quality above (US AQI)") // the card below, so that this one is well in view
-        tap("UV index above")
+        tap("Add a time")
+        find(By.desc("9"), "nine on the clock").click()
+        picture("clock")
+        tap("OK")
+        find(By.text(Pattern.compile("(?i)9:00.am")), "the new time")
+        find(By.desc(Pattern.compile("(?i)remove 7:00.am\\?")), "remove button").click()
+        tap("OK")
+        assertTrue("7:00 is gone", device.wait(Until.gone(By.text(Pattern.compile("(?i)7:00.am"))), 5000))
+
+        scrollTo("Air quality") // the card below, so that this one is well in view
+        tap("Strong sun (UV)")
         find(By.desc("More: UV index above"), "plus button").click()
-        val rules = Store(app).places().single().rules
-        assertEquals(Limit(true, 9), rules.uv)
-        assertEquals("the others are untouched", Rules().copy(uv = rules.uv), rules)
+        find(By.text("9"), "the new limit")
         picture("place-real")
+        val rules = Store(app).places().single().rules
+        assertEquals(Rules().copy(dailyTimes = listOf(9 * 60), uv = Limit(true, 9)), rules)
     }
 
     @Test fun alertsOnceInTheChosenLanguage() {
@@ -321,20 +336,21 @@ class PhoneTest {
             find(By.text("Guntur"), "home")
             assertTrue(notifications.areNotificationsEnabled())
         }
+        if (Build.VERSION.SDK_INT >= 31) {
+            fix(R.string.setup_alarms)
+            find(By.pkg("com.android.settings").textStartsWith("Allow setting alarms"), "Android's alarm switch").click()
+            picture("setup-alarms")
+            device.pressBack()
+            find(By.text("Guntur"), "home")
+            assertTrue(Scheduler.canBeExact(app))
+        }
         fix(R.string.setup_battery)
-        find(By.textContains("Weather Voice"), "Android's battery question")
+        find(By.res("android:id/button1"), "allow")
         picture("setup-battery")
         find(By.res("android:id/button1"), "allow").click()
         find(By.text("Guntur"), "home")
         Thread.sleep(1000)
         assertTrue(app.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(app.packageName))
-        if (Build.VERSION.SDK_INT >= 31) {
-            fix(R.string.setup_alarms)
-            assertNotNull("Android's alarm settings", device.wait(Until.findObject(By.pkg("com.android.settings")), 10_000))
-            picture("setup-alarms")
-            device.pressBack()
-            find(By.text("Guntur"), "home")
-        }
         val voice = device.findObject(By.desc("${telugu.getString(R.string.fix)}: ${telugu.getString(R.string.setup_voice, Lang.TELUGU.label)}"))
         Log.i(TAG, "Telugu voice asked for: ${voice != null}")
         if (voice != null) {

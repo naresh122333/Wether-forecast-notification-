@@ -29,6 +29,11 @@
     <string name="remove_time">%1$s ತೆಗೆದುಹಾಕಬೇಕೆ?</string>
     <string name="rain_storms">ಮಳೆ ಮತ್ತು ಬಿರುಗಾಳಿ</string>
     <string name="rain_min" formatted="false">ಮಳೆಯ ಸಾಧ್ಯತೆ ಕನಿಷ್ಠ (%)</string>
+    <string name="heat">ಬಿಸಿ</string>
+    <string name="cold">ಚಳಿ</string>
+    <string name="wind">ಬಲವಾದ ಗಾಳಿ</string>
+    <string name="uv">ತೀವ್ರ ಬಿಸಿಲು (ಯುವಿ)</string>
+    <string name="air">ಗಾಳಿಯ ಗುಣಮಟ್ಟ</string>
     <string name="hot_above">ಇದಕ್ಕಿಂತ ಹೆಚ್ಚು ಬಿಸಿ (°C)</string>
     <string name="cold_below">ಇದಕ್ಕಿಂತ ಹೆಚ್ಚು ಚಳಿ (°C)</string>
     <string name="wind_above">ಗಾಳಿಯ ವೇಗ ಇದಕ್ಕಿಂತ ಹೆಚ್ಚು (ಕಿ.ಮೀ/ಗಂ)</string>
@@ -81,6 +86,7 @@
     <string name="cond_storm">ಗುಡುಗು ಸಹಿತ ಮಳೆ</string>
     <string name="cond_unknown">ಮಿಶ್ರ ಹವಾಮಾನ</string>
     <string name="when_now">ಮುಂದಿನ ಒಂದು ಗಂಟೆಯಲ್ಲಿ</string>
+    <string name="when_hour">ಸುಮಾರು ಒಂದು ಗಂಟೆಯಲ್ಲಿ</string>
     <string name="when_hours">ಸುಮಾರು %1$s ಗಂಟೆಗಳಲ್ಲಿ</string>
     <string name="msg_today">%1$s: ಇಂದು, %2$s. ಗರಿಷ್ಠ ತಾಪಮಾನ %3$s ಡಿಗ್ರಿ, ಕನಿಷ್ಠ %4$s ಡಿಗ್ರಿ. ಮಳೆಯ ಸಾಧ್ಯತೆ %5$s ಪ್ರತಿಶತ.</string>
     <string name="msg_tomorrow">%1$s: ನಾಳೆ, %2$s. ಗರಿಷ್ಠ ತಾಪಮಾನ %3$s ಡಿಗ್ರಿ, ಕನಿಷ್ಠ %4$s ಡಿಗ್ರಿ. ಮಳೆಯ ಸಾಧ್ಯತೆ %5$s ಪ್ರತಿಶತ.</string>

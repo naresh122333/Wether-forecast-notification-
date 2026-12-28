@@ -103,7 +103,9 @@ class AlarmReceiver : BroadcastReceiver() {
 
 /** Restart, app update, clock change, or exact alarms just allowed: set the alarm again. */
 class SystemReceiver : BroadcastReceiver() {
-    override fun onReceive(context: Context, intent: Intent?) = Scheduler.ensure(context)
+    override fun onReceive(context: Context, intent: Intent?) {
+        if (intent?.action != null) Scheduler.ensure(context)
+    }
 }
 
 /** The regular half-hourly check. */

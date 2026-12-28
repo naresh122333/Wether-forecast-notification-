@@ -29,6 +29,11 @@
     <string name="remove_time">%1$s తీసివేయాలా?</string>
     <string name="rain_storms">వర్షం, తుఫానులు</string>
     <string name="rain_min" formatted="false">వర్షం అవకాశం కనీసం (%)</string>
+    <string name="heat">వేడి</string>
+    <string name="cold">చలి</string>
+    <string name="wind">బలమైన గాలి</string>
+    <string name="uv">తీవ్రమైన ఎండ (యూవీ)</string>
+    <string name="air">గాలి నాణ్యత</string>
     <string name="hot_above">ఇంతకంటే ఎక్కువ వేడి (°C)</string>
     <string name="cold_below">ఇంతకంటే ఎక్కువ చలి (°C)</string>
     <string name="wind_above">గాలి వేగం ఇంతకంటే ఎక్కువ (కి.మీ/గం)</string>
@@ -81,6 +86,7 @@
     <string name="cond_storm">ఉరుములతో కూడిన వర్షం</string>
     <string name="cond_unknown">మిశ్రమ వాతావరణం</string>
     <string name="when_now">వచ్చే గంటలో</string>
+    <string name="when_hour">సుమారు ఒక గంటలో</string>
     <string name="when_hours">సుమారు %1$s గంటల్లో</string>
     <string name="msg_today">%1$s: ఈ రోజు, %2$s. గరిష్ఠ ఉష్ణోగ్రత %3$s డిగ్రీలు, కనిష్ఠం %4$s డిగ్రీలు. వర్షం పడే అవకాశం %5$s శాతం.</string>
     <string name="msg_tomorrow">%1$s: రేపు, %2$s. గరిష్ఠ ఉష్ణోగ్రత %3$s డిగ్రీలు, కనిష్ఠం %4$s డిగ్రీలు. వర్షం పడే అవకాశం %5$s శాతం.</string>

@@ -53,6 +53,7 @@ class MainActivity : BaseActivity() {
 
     private fun draw() = screen(getString(R.string.app_name), back = false) {
         val places = store.places()
+        if (refreshing) wide(waiting(), top = 0)
         if (places.isEmpty()) {
             card {
                 addView(label(getString(R.string.empty_title), 20f, bold = true))
@@ -102,7 +103,7 @@ class MainActivity : BaseActivity() {
         addView(row {
             addView(label("${Messages.num(hour.temp)}°", 44f).apply { setPadding(0, 0, dp(16), 0) })
             addView(column {
-                addView(label(getString(Messages.condition(hour.code))))
+                addView(label(getString(Messages.condition(hour.code)).replaceFirstChar { it.uppercase() }))
                 f.days.firstOrNull { it.epochDay == f.localEpochDay(nowSec) }?.let { d ->
                     addView(label(getString(R.string.high_low, Messages.num(d.high), Messages.num(d.low)), 15f, soft = true))
                     addView(label(getString(R.string.rain_chance, Messages.num(d.rainChance)), 15f, soft = true))
@@ -120,6 +121,7 @@ class MainActivity : BaseActivity() {
         val stale = store.places().filter { it.id !in except && (force || Weather.cached(store, it.id, 15 * 60_000L) == null) }
         if (refreshing || stale.isEmpty()) return
         refreshing = true
+        draw()
         background({
             stale.map { Weather.locate(this, store, it) }.filter { it.hasPosition }
                 .count { Weather.refresh(store, it) == null }

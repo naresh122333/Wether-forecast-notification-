@@ -29,6 +29,11 @@
     <string name="remove_time">%1$s நீக்கவா?</string>
     <string name="rain_storms">மழை மற்றும் புயல்</string>
     <string name="rain_min" formatted="false">மழை வாய்ப்பு குறைந்தது (%)</string>
+    <string name="heat">வெப்பம்</string>
+    <string name="cold">குளிர்</string>
+    <string name="wind">பலத்த காற்று</string>
+    <string name="uv">கடும் வெயில் (புற ஊதா)</string>
+    <string name="air">காற்றின் தரம்</string>
     <string name="hot_above">இதைவிட அதிக வெப்பம் (°C)</string>
     <string name="cold_below">இதைவிட அதிக குளிர் (°C)</string>
     <string name="wind_above">காற்றின் வேகம் இதற்கு மேல் (கி.மீ/மணி)</string>
@@ -81,6 +86,7 @@
     <string name="cond_storm">இடியுடன் கூடிய மழை</string>
     <string name="cond_unknown">கலவையான வானிலை</string>
     <string name="when_now">அடுத்த ஒரு மணி நேரத்தில்</string>
+    <string name="when_hour">சுமார் ஒரு மணி நேரத்தில்</string>
     <string name="when_hours">சுமார் %1$s மணி நேரத்தில்</string>
     <string name="msg_today">%1$s: இன்று, %2$s. அதிகபட்ச வெப்பநிலை %3$s டிகிரி, குறைந்தபட்சம் %4$s டிகிரி. மழை வாய்ப்பு %5$s சதவீதம்.</string>
     <string name="msg_tomorrow">%1$s: நாளை, %2$s. அதிகபட்ச வெப்பநிலை %3$s டிகிரி, குறைந்தபட்சம் %4$s டிகிரி. மழை வாய்ப்பு %5$s சதவீதம்.</string>

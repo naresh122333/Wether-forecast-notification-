@@ -35,10 +35,6 @@ jobs:
           name: test-apk
           path: app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
           retention-days: 1
-      - name: Probe (temporary)
-        if: always()
-        run: |
-          "$ANDROID_HOME"/cmdline-tools/latest/bin/sdkmanager --list 2>/dev/null | grep -oE "system-images;android-(28|3[4-9])[^ ]*;(google_apis|default)[^ ]*;x86_64" | sort -u
 
   phone:
     needs: build
@@ -47,7 +43,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        api: [28, 34, 36]
+        api: ['28', '34', '36', '37.0']
     steps:
       - uses: actions/checkout@v5
       - uses: actions/download-artifact@v7

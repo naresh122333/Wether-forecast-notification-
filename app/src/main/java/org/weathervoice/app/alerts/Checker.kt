@@ -1,6 +1,7 @@
 package org.weathervoice.app.alerts
 
 import android.content.Context
+import org.weathervoice.app.R
 import org.weathervoice.app.core.AlertRules
 import org.weathervoice.app.core.DailySchedule
 import org.weathervoice.app.data.Store
@@ -37,7 +38,7 @@ object Checker {
 
             if (dailyDue) {
                 Messages.daily(context, lang, place, forecast, nowSec)?.let {
-                    Notifier.show(context, "daily:${place.id}", Notifier.Kind.DAILY, place, it)
+                    Notifier.show(context, "daily:${place.id}", Notifier.Kind.DAILY, R.string.daily_forecast, it)
                     speech += it
                 }
             }
@@ -48,7 +49,7 @@ object Checker {
                 if (!ledger.shouldSend(alert, nowSec)) continue
                 val said = Messages.alert(context, lang, place, alert, nowSec)
                 val kind = if (alert.severe) Notifier.Kind.SEVERE else Notifier.Kind.ALERT
-                Notifier.show(context, "${alert.type}:${place.id}", kind, place, said)
+                Notifier.show(context, "${alert.type}:${place.id}", kind, Messages.title(alert.type), said)
                 speech += said
                 ledger.record(alert, nowSec)
             }

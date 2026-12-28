@@ -29,6 +29,11 @@
     <string name="remove_time">%1$s সরাবেন?</string>
     <string name="rain_storms">বৃষ্টি ও ঝড়</string>
     <string name="rain_min" formatted="false">বৃষ্টির সম্ভাবনা কমপক্ষে (%)</string>
+    <string name="heat">গরম</string>
+    <string name="cold">ঠান্ডা</string>
+    <string name="wind">প্রবল হাওয়া</string>
+    <string name="uv">কড়া রোদ (ইউভি)</string>
+    <string name="air">বায়ুর মান</string>
     <string name="hot_above">এর চেয়ে বেশি গরম (°C)</string>
     <string name="cold_below">এর চেয়ে বেশি ঠান্ডা (°C)</string>
     <string name="wind_above">দমকা হাওয়া এর বেশি (কিমি/ঘণ্টা)</string>
@@ -81,6 +86,7 @@
     <string name="cond_storm">বজ্রবিদ্যুৎসহ ঝড়</string>
     <string name="cond_unknown">মিশ্র আবহাওয়া</string>
     <string name="when_now">আগামী এক ঘণ্টার মধ্যে</string>
+    <string name="when_hour">প্রায় এক ঘণ্টার মধ্যে</string>
     <string name="when_hours">প্রায় %1$s ঘণ্টার মধ্যে</string>
     <string name="msg_today">%1$s: আজ, %2$s। সর্বোচ্চ তাপমাত্রা %3$s ডিগ্রি, সর্বনিম্ন %4$s ডিগ্রি। বৃষ্টির সম্ভাবনা %5$s শতাংশ।</string>
     <string name="msg_tomorrow">%1$s: আগামীকাল, %2$s। সর্বোচ্চ তাপমাত্রা %3$s ডিগ্রি, সর্বনিম্ন %4$s ডিগ্রি। বৃষ্টির সম্ভাবনা %5$s শতাংশ।</string>

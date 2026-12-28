@@ -29,6 +29,11 @@
     <string name="remove_time">%1$s നീക്കം ചെയ്യണോ?</string>
     <string name="rain_storms">മഴയും കൊടുങ്കാറ്റും</string>
     <string name="rain_min" formatted="false">മഴയ്ക്കുള്ള സാധ്യത കുറഞ്ഞത് (%)</string>
+    <string name="heat">ചൂട്</string>
+    <string name="cold">തണുപ്പ്</string>
+    <string name="wind">ശക്തമായ കാറ്റ്</string>
+    <string name="uv">കടുത്ത വെയിൽ (യുവി)</string>
+    <string name="air">വായു ഗുണനിലവാരം</string>
     <string name="hot_above">ഇതിലും കൂടുതൽ ചൂട് (°C)</string>
     <string name="cold_below">ഇതിലും കൂടുതൽ തണുപ്പ് (°C)</string>
     <string name="wind_above">കാറ്റിന്റെ വേഗം ഇതിനു മുകളിൽ (കി.മീ/മണിക്കൂർ)</string>
@@ -81,6 +86,7 @@
     <string name="cond_storm">ഇടിയോടുകൂടിയ മഴ</string>
     <string name="cond_unknown">സമ്മിശ്ര കാലാവസ്ഥ</string>
     <string name="when_now">അടുത്ത ഒരു മണിക്കൂറിനുള്ളിൽ</string>
+    <string name="when_hour">ഏകദേശം ഒരു മണിക്കൂറിനുള്ളിൽ</string>
     <string name="when_hours">ഏകദേശം %1$s മണിക്കൂറിനുള്ളിൽ</string>
     <string name="msg_today">%1$s: ഇന്ന്, %2$s. കൂടിയ താപനില %3$s ഡിഗ്രി, കുറഞ്ഞത് %4$s ഡിഗ്രി. മഴയ്ക്കുള്ള സാധ്യത %5$s ശതമാനം.</string>
     <string name="msg_tomorrow">%1$s: നാളെ, %2$s. കൂടിയ താപനില %3$s ഡിഗ്രി, കുറഞ്ഞത് %4$s ഡിഗ്രി. മഴയ്ക്കുള്ള സാധ്യത %5$s ശതമാനം.</string>

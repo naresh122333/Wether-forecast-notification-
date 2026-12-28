@@ -29,6 +29,11 @@
     <string name="remove_time">%1$s हटाएँ?</string>
     <string name="rain_storms">बारिश और तूफ़ान</string>
     <string name="rain_min" formatted="false">बारिश की संभावना कम से कम (%)</string>
+    <string name="heat">गर्मी</string>
+    <string name="cold">ठंड</string>
+    <string name="wind">तेज़ हवा</string>
+    <string name="uv">तेज़ धूप (यूवी)</string>
+    <string name="air">वायु गुणवत्ता</string>
     <string name="hot_above">इससे ज़्यादा गर्मी (°C)</string>
     <string name="cold_below">इससे ज़्यादा ठंड (°C)</string>
     <string name="wind_above">हवा के झोंके इससे तेज़ (किमी/घंटा)</string>
@@ -81,6 +86,7 @@
     <string name="cond_storm">गरज के साथ तूफ़ान</string>
     <string name="cond_unknown">मिला-जुला मौसम</string>
     <string name="when_now">अगले एक घंटे में</string>
+    <string name="when_hour">लगभग एक घंटे में</string>
     <string name="when_hours">लगभग %1$s घंटे में</string>
     <string name="msg_today">%1$s: आज, %2$s। अधिकतम तापमान %3$s डिग्री, न्यूनतम %4$s डिग्री। बारिश की संभावना %5$s प्रतिशत।</string>
     <string name="msg_tomorrow">%1$s: कल, %2$s। अधिकतम तापमान %3$s डिग्री, न्यूनतम %4$s डिग्री। बारिश की संभावना %5$s प्रतिशत।</string>

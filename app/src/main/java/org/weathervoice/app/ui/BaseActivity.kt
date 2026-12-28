@@ -13,11 +13,13 @@ import android.view.ViewGroup
 import android.view.WindowInsets
 import android.widget.Button
 import android.widget.LinearLayout
+import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
 import org.weathervoice.app.R
+import org.weathervoice.app.alerts.Messages
 import org.weathervoice.app.data.Lang
 import org.weathervoice.app.data.Store
 import java.time.LocalTime
@@ -118,6 +120,11 @@ abstract class BaseActivity : Activity() {
         setOnClickListener { onClick() }
     }
 
+    /** Shown while waiting for the network. */
+    protected fun waiting(): View = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+        isIndeterminate = true
+    }
+
     protected fun LinearLayout.wide(v: View, top: Int = 12) =
         addView(v, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(top) })
 
@@ -148,10 +155,10 @@ abstract class BaseActivity : Activity() {
     /** A number with minus and plus buttons. */
     protected fun stepper(title: String, start: Int, range: IntRange, step: Int, change: (Int) -> Unit): View = row {
         var value = start
-        val shown = label(value.toString(), 18f, bold = true).apply { gravity = Gravity.CENTER; minWidth = dp(44) }
+        val shown = label(Messages.num(value.toDouble()), 18f, bold = true).apply { gravity = Gravity.CENTER; minWidth = dp(44) }
         fun move(by: Int) {
             value = (value + by).coerceIn(range)
-            shown.text = value.toString()
+            shown.text = Messages.num(value.toDouble())
             change(value)
         }
         fun side(sign: String, name: Int, by: Int) = textButton(sign) { move(by) }.apply {

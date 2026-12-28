@@ -8,7 +8,6 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import org.weathervoice.app.R
-import org.weathervoice.app.core.Place
 import org.weathervoice.app.core.QuietHours
 import org.weathervoice.app.data.Store
 import org.weathervoice.app.ui.MainActivity
@@ -42,7 +41,8 @@ object Notifier {
         )
     }
 
-    fun show(context: Context, tag: String, kind: Kind, place: Place, said: Utterance) {
+    /** The text already names the place, so the title says what it is about. */
+    fun show(context: Context, tag: String, kind: Kind, title: Int, said: Utterance) {
         createChannels(context)
         val store = Store(context)
         val c = store.language.wrap(context)
@@ -60,7 +60,7 @@ object Notifier {
         val n = Notification.Builder(context, channel)
             .setSmallIcon(R.drawable.ic_notify)
             .setColor(context.getColor(R.color.icon_bg))
-            .setContentTitle(Messages.name(c, place))
+            .setContentTitle(c.getString(title))
             .setContentText(said.text)
             .setStyle(Notification.BigTextStyle().bigText(said.text))
             .setCategory(if (kind == Kind.SEVERE) Notification.CATEGORY_ALARM else Notification.CATEGORY_RECOMMENDATION)

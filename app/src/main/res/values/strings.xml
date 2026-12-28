@@ -30,6 +30,11 @@
     <string name="remove_time">Remove %1$s?</string>
     <string name="rain_storms">Rain and storms</string>
     <string name="rain_min" formatted="false">Chance of rain at least (%)</string>
+    <string name="heat">Heat</string>
+    <string name="cold">Cold</string>
+    <string name="wind">Strong wind</string>
+    <string name="uv">Strong sun (UV)</string>
+    <string name="air">Air quality</string>
     <string name="hot_above">Hotter than (°C)</string>
     <string name="cold_below">Colder than (°C)</string>
     <string name="wind_above">Wind gusts above (km/h)</string>
@@ -82,6 +87,7 @@
     <string name="cond_storm">thunderstorms</string>
     <string name="cond_unknown">mixed weather</string>
     <string name="when_now">within the next hour</string>
+    <string name="when_hour">in about an hour</string>
     <string name="when_hours">in about %1$s hours</string>
     <string name="msg_today">%1$s: today, %2$s. High %3$s degrees, low %4$s degrees. Chance of rain %5$s percent.</string>
     <string name="msg_tomorrow">%1$s: tomorrow, %2$s. High %3$s degrees, low %4$s degrees. Chance of rain %5$s percent.</string>

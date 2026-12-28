@@ -38,6 +38,15 @@ object Messages {
         else -> R.string.cond_unknown
     }
 
+    fun title(type: AlertType) = when (type) {
+        AlertType.STORM, AlertType.RAIN -> R.string.rain_storms
+        AlertType.HOT -> R.string.heat
+        AlertType.COLD -> R.string.cold
+        AlertType.WIND -> R.string.wind
+        AlertType.UV -> R.string.uv
+        AlertType.AQI -> R.string.air
+    }
+
     private inline fun both(context: Context, lang: Lang, severe: Boolean, build: (Context) -> String) =
         Utterance(build(lang.wrap(context)), build(Lang.ENGLISH.wrap(context)), severe)
 
@@ -56,9 +65,13 @@ object Messages {
     }
 
     fun alert(context: Context, lang: Lang, p: Place, a: Alert, nowSec: Long): Utterance {
-        val hours = ((a.time - nowSec) / 3600.0).roundToInt()
+        val minutes = (a.time - nowSec) / 60
         return both(context, lang, a.severe) { c ->
-            val start = if (hours <= 1) c.getString(R.string.when_now) else c.getString(R.string.when_hours, hours.toString())
+            val start = when {
+                minutes <= 60 -> c.getString(R.string.when_now)
+                minutes < 90 -> c.getString(R.string.when_hour)
+                else -> c.getString(R.string.when_hours, (minutes / 60.0).roundToInt().toString())
+            }
             val text = when (a.type) {
                 AlertType.STORM -> R.string.msg_storm
                 AlertType.RAIN -> if (a.severe) R.string.msg_heavy_rain else R.string.msg_rain

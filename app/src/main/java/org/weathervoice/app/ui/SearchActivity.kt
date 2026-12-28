@@ -48,6 +48,8 @@ class SearchActivity : BaseActivity() {
         val query = input.text.toString()
         if (query.isBlank()) return
         getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(input.windowToken, 0)
+        results.removeAllViews()
+        results.wide(waiting())
         background({
             try {
                 Weather.search(query, store.language)

@@ -38,7 +38,11 @@ android {
     kotlinOptions { jvmTarget = "17" }
     // Languages are chosen inside the app, so all of them must ship in every install.
     bundle { language { enableSplit = false } }
-    lint { abortOnError = true; textReport = true }
+    lint {
+        abortOnError = true
+        textReport = true
+        disable += "GradleDependency" // only test libraries, updated when there is a reason to
+    }
 }
 
 dependencies {

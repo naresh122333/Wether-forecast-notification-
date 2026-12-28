@@ -29,6 +29,11 @@
     <string name="remove_time">%1$s काढायची?</string>
     <string name="rain_storms">पाऊस आणि वादळ</string>
     <string name="rain_min" formatted="false">पावसाची शक्यता किमान (%)</string>
+    <string name="heat">उष्णता</string>
+    <string name="cold">थंडी</string>
+    <string name="wind">जोरदार वारा</string>
+    <string name="uv">तीव्र ऊन (यूव्ही)</string>
+    <string name="air">हवेची गुणवत्ता</string>
     <string name="hot_above">यापेक्षा जास्त उष्ण (°C)</string>
     <string name="cold_below">यापेक्षा जास्त थंड (°C)</string>
     <string name="wind_above">वाऱ्याचा वेग यापेक्षा जास्त (किमी/तास)</string>
@@ -81,6 +86,7 @@
     <string name="cond_storm">गडगडाटी वादळ</string>
     <string name="cond_unknown">संमिश्र हवामान</string>
     <string name="when_now">पुढच्या एका तासात</string>
+    <string name="when_hour">सुमारे एका तासात</string>
     <string name="when_hours">सुमारे %1$s तासांत</string>
     <string name="msg_today">%1$s: आज, %2$s. कमाल तापमान %3$s अंश, किमान %4$s अंश. पावसाची शक्यता %5$s टक्के.</string>
     <string name="msg_tomorrow">%1$s: उद्या, %2$s. कमाल तापमान %3$s अंश, किमान %4$s अंश. पावसाची शक्यता %5$s टक्के.</string>

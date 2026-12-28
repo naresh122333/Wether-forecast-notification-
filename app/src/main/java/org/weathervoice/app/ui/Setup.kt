@@ -51,6 +51,7 @@ object Setup {
 
     private fun packageUri(c: Context) = Uri.fromParts("package", c.packageName, null)
 
+    @SuppressLint("InlinedApi") // the permission is only asked for on Android 13 and later
     private fun askNotifications(a: Activity) {
         val permission = Manifest.permission.POST_NOTIFICATIONS
         val prefs = a.getSharedPreferences("setup", Context.MODE_PRIVATE)
