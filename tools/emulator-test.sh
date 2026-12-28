@@ -12,11 +12,22 @@ FAILED=()
 
 has() { grep "$@" > /dev/null; } # grep -q would stop reading early, which counts as a failure of the pipe
 
-app_log() { adb logcat -d -s PhoneTest Speaker Voices VoiceService CheckJob Checker Scheduler Weather AudioHardening AndroidRuntime:E | grep -v "beginning of" || true; }
+# Only what was logged after the last mark counts. Clearing the log is not enough: Android 9 keeps its last
+# line, which could be an older "Spoke 1 of 1".
+mark() {
+  local id="mark-$RANDOM$RANDOM"
+  echo "$id" > "$OUT/mark"
+  adb logcat -c || true
+  adb shell log -t PhoneTest "$id"
+}
+log_since_mark() { adb logcat -d "$@" | sed "0,/$(cat "$OUT/mark")/d"; } # filters must let PhoneTest through
+
+app_log() { log_since_mark -s PhoneTest Speaker Voices VoiceService CheckJob Checker Scheduler Weather AudioHardening AndroidRuntime:E; }
 
 scenario() { # description, function
   echo; echo "=== $1"
   local code
+  mark
   set +e; (set -e; "$2"); code=$?; set -e
   app_log | grep -vE "^\S+ \S+ +[0-9]+ +[0-9]+ [A-Z] \S+ *: \s+at " | tail -70 || true
   if [ $code -eq 0 ]; then echo "PASS: $1"; else echo "FAIL: $1"; FAILED+=("$1"); fi
@@ -75,18 +86,13 @@ close_app() { # home, then until the process is gone, then the screen off
 closed_with_warning_due() { # network: enable | disable
   network "$1"
   in_app seedWarning
-  adb logcat -c
   start_app
-  # Android runs the first check by itself soon after the app opens, and the app asks for another once the
-  # network is back. Finish the first and cancel the other, or they could be taken for the check under test.
-  for _ in $(seq 1 60); do if spoken; then break; fi; sleep 1; done
-  close_app
-  echo "[checks that ran before the test]"; adb logcat -d -s Checker:I Speaker:I | grep -v "beginning of" || true
-  adb shell dumpsys jobscheduler | grep -oE "JOB #[^ ]*/[0-9]+: .*$PKG/" | sort -u || true
-  adb shell cmd jobscheduler cancel $PKG 2 || true
+  # Android runs the first check by itself soon after the app opens. Let it finish, so that the only check
+  # from here on is the one that the test starts.
+  for _ in $(seq 1 30); do if spoken; then break; fi; sleep 1; done
   close_app
   adb shell "run-as $PKG sed -i '/ledger:/d' shared_prefs/weather_voice.xml"
-  adb logcat -c
+  mark
 }
 
 regular_check() { adb shell cmd jobscheduler run $PKG 3; }
@@ -94,10 +100,10 @@ regular_check() { adb shell cmd jobscheduler run $PKG 3; }
 # What the system did with the checks, for when nothing was spoken.
 check_history() {
   adb shell dumpsys jobscheduler 2>/dev/null | sed -n '/Job history/,/^$/p' | grep -F "$PKG" | tail -6 || true
-  adb logcat -d | grep -E "JobScheduler|JobServiceContext|ActivityManager.*$PKG" | cut -c1-220 | tail -12 || true
+  log_since_mark | grep -E "JobScheduler|JobServiceContext|ActivityManager.*$PKG" | cut -c1-220 | tail -12 || true
 }
 
-spoken() { adb logcat -d -s Speaker:I | has "Spoke 1 of 1"; }
+spoken() { log_since_mark -s PhoneTest Speaker | has "Spoke 1 of 1"; }
 
 expect_speech() { # seconds
   local now player="" end=$((SECONDS + $1))
@@ -110,7 +116,7 @@ expect_speech() { # seconds
       # From Android 16 the system reports whether it muted the sound. "Would be muted" in the log
       # is only a preview of stricter rules for apps that target Android 17.
       if [[ $player == *mutedState:* && $player != *mutedState:none* ]] ||
-        adb logcat -d | grep "AudioHardening background playback" | grep -v "would be"; then
+        log_since_mark | grep "AudioHardening background playback" | grep -v "would be"; then
         echo "Android muted it"; return 1
       fi
       return 0
@@ -142,17 +148,17 @@ network() { adb shell svc wifi "$1"; adb shell svc data "$1"; }
 daily_asleep() {
   battery_limits on; exact_alarms allow
   in_app seedDaily
-  local due; due=$(adb logcat -d -s PhoneTest:I | sed -nE 's/.*Due at ([0-9:]{5}).*/\1/p' | tail -1)
+  local due; due=$(log_since_mark -s PhoneTest | sed -nE 's/.*Due at ([0-9:]{5}).*/\1/p' | tail -1)
   start_app
   close_app
   network disable
   deep_sleep
-  adb logcat -c
+  mark
   expect_speech 180
   network enable
-  adb logcat -d -s Speaker:I | has -E " $due:[0-3][0-9]\..*Spoke 1 of 1" || { echo "Not within 40 seconds of $due"; return 1; }
+  log_since_mark -s PhoneTest Speaker | has -E " $due:[0-3][0-9]\..*Spoke 1 of 1" || { echo "Not within 40 seconds of $due"; return 1; }
   adb shell dumpsys notification --noredact | has "daily:daily"
-  [ "$API" -lt 34 ] || adb logcat -d -s Speaker:I | has "Spoke 1 of 1 in te"
+  [ "$API" -lt 34 ] || log_since_mark -s PhoneTest Speaker | has "Spoke 1 of 1 in te"
 }
 
 warning_asleep() {
