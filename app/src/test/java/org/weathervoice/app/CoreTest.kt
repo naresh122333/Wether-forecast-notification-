@@ -87,6 +87,8 @@ class CoreTest {
         assertFalse(DailySchedule.isDue(t, ms(10, 7), ms(10, 7, 30), india))
         assertTrue(DailySchedule.isDue(t, ms(9, 8), ms(10, 9), india))
         assertFalse(DailySchedule.isDue(t, ms(9, 8), ms(10, 11), india))
+        assertTrue("clock set back a day", DailySchedule.isDue(t, ms(11, 6), ms(10, 7) + 900, india))
+        assertFalse("clock set back a day", DailySchedule.isDue(t, ms(11, 6), ms(10, 8), india))
         assertTrue("just after midnight", DailySchedule.isDue(listOf(1439), ms(9, 23), ms(10, 0, 5), india))
     }
 

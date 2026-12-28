@@ -114,7 +114,8 @@ object Setup {
         }
     }
 
-    private fun open(a: Activity, i: Intent) = try {
+    /** Opens the phone's settings if nothing can handle [i]. */
+    fun open(a: Activity, i: Intent) = try {
         a.startActivity(i)
     } catch (e: ActivityNotFoundException) {
         a.startActivity(Intent(Settings.ACTION_SETTINGS))

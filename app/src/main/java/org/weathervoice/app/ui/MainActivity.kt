@@ -2,6 +2,7 @@ package org.weathervoice.app.ui
 
 import android.app.AlertDialog
 import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import android.widget.LinearLayout
 import org.weathervoice.app.R
@@ -69,7 +70,10 @@ class MainActivity : BaseActivity() {
         wide(button(getString(R.string.settings), primary = false) {
             startActivity(Intent(this@MainActivity, SettingsActivity::class.java))
         })
-        wide(label(getString(R.string.attribution), 13f, soft = true), top = 20)
+        wide(label(getString(R.string.attribution), 13f, soft = true).apply {
+            minHeight = dp(48)
+            setOnClickListener { Setup.open(this@MainActivity, Intent(Intent.ACTION_VIEW, Uri.parse("https://open-meteo.com/"))) }
+        }, top = 20)
     }
 
     private fun LinearLayout.setupCard(steps: List<Setup.Step>) = card(R.color.warn_bg) {

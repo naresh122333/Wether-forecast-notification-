@@ -41,7 +41,8 @@ The app uses no third-party libraries. `./gradlew testDebugUnitTest lintDebug as
 ## Before publishing on the Play Store
 
 - Create a private signing key. `app/debug.keystore` is a public test key.
-- Open-Meteo's free service is for non-commercial use; a commercial app needs a paid plan or another source.
+- Open-Meteo's free service is only for apps without ads or subscriptions, up to 10,000 requests a day;
+  otherwise it needs a paid plan. Its data licence (CC BY 4.0) requires the credit on the home screen.
 - Write a privacy policy, and declare background location, the media playback service and exact alarms.
 - Google restricts the "ignore battery optimisation" request; justify it or link to the settings list instead.
 - Have a native speaker check each translation.

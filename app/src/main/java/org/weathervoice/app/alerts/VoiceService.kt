@@ -32,15 +32,16 @@ class VoiceService : Service() {
         val texts = Utterance.decode(intent?.getStringArrayExtra(TEXTS))
         worker.execute {
             try {
+                stayAwake(this, HOLD_MS + 5 * 60_000)
                 when (action) {
-                    CHECK -> awake {
+                    CHECK -> {
                         val result = Checker.run(this)
                         Scheduler.scheduleNextDaily(this)
                         if (result.needsRetry) Scheduler.checkSoon(this)
                         say(result.speech, asked = false)
                     }
-                    SPEAK -> awake { say(texts, asked = false) }
-                    SPEAK_NOW -> awake { say(texts, asked = true) }
+                    SPEAK -> say(texts, asked = false)
+                    SPEAK_NOW -> say(texts, asked = true)
                 }
             } catch (e: RuntimeException) {
                 Log.e(TAG, "Task $action failed", e)
@@ -58,16 +59,10 @@ class VoiceService : Service() {
         speaker = null
     }
 
-    private fun awake(work: () -> Unit) {
-        val lock = getSystemService(PowerManager::class.java)
-            .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "WeatherVoice:speak")
-        lock.acquire(HOLD_MS + 5 * 60_000)
-        try { work() } finally { if (lock.isHeld) lock.release() }
-    }
-
     override fun onDestroy() {
         speaker?.cancel()
         worker.shutdown()
+        letSleep()
         super.onDestroy()
     }
 
@@ -83,8 +78,21 @@ class VoiceService : Service() {
         private const val HOLD_MS = 20 * 60_000L
         private const val TAG = "VoiceService"
 
+        private var lock: PowerManager.WakeLock? = null
+
+        @Synchronized private fun stayAwake(c: Context, ms: Long) {
+            val l = lock ?: c.getSystemService(PowerManager::class.java)
+                .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "WeatherVoice:speak")
+                .also { it.setReferenceCounted(false); lock = it }
+            l.acquire(ms)
+        }
+
+        @Synchronized private fun letSleep() { lock?.let { if (it.isHeld) it.release() } }
+
         /** False if Android does not let the app start speaking from the background right now. */
         fun start(c: Context, action: String, texts: List<Utterance> = emptyList()): Boolean = try {
+            // An alarm wakes the phone only for a moment; without this it could sleep before the service runs.
+            stayAwake(c, 60_000)
             c.startForegroundService(
                 Intent(c, VoiceService::class.java).setAction(action)
                     .putExtra(TEXTS, Utterance.encode(texts)),
@@ -92,6 +100,7 @@ class VoiceService : Service() {
             true
         } catch (e: IllegalStateException) { // ForegroundServiceStartNotAllowedException on Android 12+
             Log.w(TAG, "Foreground start refused", e)
+            letSleep()
             false
         }
     }

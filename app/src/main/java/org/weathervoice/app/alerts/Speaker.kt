@@ -25,6 +25,7 @@ class Speaker(private val context: Context) {
 
     /** Whether the chosen language can be spoken, as far as is known. */
     private var native = true
+    private var count = 0
 
     fun cancel() = cancelled.set(true)
 
@@ -104,18 +105,24 @@ class Speaker(private val context: Context) {
         try {
             val finished = CountDownLatch(1)
             val ok = AtomicBoolean()
+            val current = "alert-${++count}"
+            fun end(id: String?, done: Boolean) {
+                if (id != current) return // a late word about an earlier, interrupted text
+                ok.set(done)
+                finished.countDown()
+            }
             tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                 override fun onStart(id: String?) = Unit
-                override fun onDone(id: String?) { ok.set(true); finished.countDown() }
+                override fun onDone(id: String?) = end(id, true)
                 @Deprecated("Deprecated in Java")
-                override fun onError(id: String?) = finished.countDown()
+                override fun onError(id: String?) = end(id, false)
                 override fun onError(id: String?, code: Int) {
                     Log.w(TAG, "Speech failed with code $code")
-                    finished.countDown()
+                    end(id, false)
                 }
-                override fun onStop(id: String?, interrupted: Boolean) = finished.countDown()
+                override fun onStop(id: String?, interrupted: Boolean) = end(id, false)
             })
-            if (tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "alert") != TextToSpeech.SUCCESS) return Played.FAILED
+            if (tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, current) != TextToSpeech.SUCCESS) return Played.FAILED
             val limit = SystemClock.elapsedRealtime() + 90_000
             while (!finished.await(300, TimeUnit.MILLISECONDS)) {
                 if (inCall()) { tts.stop(); return Played.CALL_STARTED }

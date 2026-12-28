@@ -18,7 +18,8 @@ object DailySchedule {
     }
 
     fun isDue(times: List<Int>, lastMs: Long, nowMs: Long, zone: ZoneId): Boolean {
-        val from = maxOf(lastMs, nowMs - MAX_LATE_MS)
+        // After the clock was set back, the last check lies in the future and says nothing.
+        val from = if (lastMs > nowMs) nowMs - 60_000 else maxOf(lastMs, nowMs - MAX_LATE_MS)
         val today = Instant.ofEpochMilli(nowMs).atZone(zone).toLocalDate()
         return times.any { t -> (-1L..0L).any { at(today.plusDays(it), t, zone) in (from + 1)..nowMs } }
     }
