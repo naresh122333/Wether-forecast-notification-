@@ -36,8 +36,11 @@ Android 8.0 or newer. Xiaomi, Oppo, Vivo and some others also need "auto-start" 
 - **Repeats:** the same alert comes again after 6 hours (rain, storm, wind) or 12 hours (others), or sooner if it
   becomes severe.
 - **On time:** daily forecasts are read from the last check if it is under 45 minutes old, so they do not wait for the
-  network. Downloads are given 30 seconds; after that, alerts use the last forecast if it is under 6 hours old.
-  Without one, a daily forecast waits up to 3 hours for a connection.
+  network. Downloads are given 30 seconds.
+- **No connection:** forecasts and warnings then come from the last forecast if it is under 12 hours old, and a new one
+  is fetched once there is a connection. Without one, a daily forecast waits up to 3 hours.
+- **Deep sleep:** warnings need the app to run without battery limits, which the setup card asks for. With limits,
+  Android lets it check only now and then while the phone lies unused, so a warning at night can come late.
 - **No voice for the language:** alerts are read in English until the voice is on the phone.
 - **What leaves the phone:** coordinates rounded to about 1 km and searched place names go to Open-Meteo. Names it
   does not know are looked up with the phone's own place finder, which is Google's on most phones.
@@ -48,7 +51,7 @@ The app uses no third-party libraries. `./gradlew testDebugUnitTest lintDebug as
 `tools/emulator-test.sh` tests it on an emulator: every screen, the setup steps, and alerts being spoken with the app
 closed, in deep sleep, around a phone call and after a restart.
 
-GitHub does all of this on every push, on Android 9 and 16, and on `main` also on Android 14 and 17. Changes to
+GitHub does all of this on every push, on Android 9 and 17, and on `main` also on Android 14 and 16. Changes to
 Markdown files alone do not start it. A push takes about 30 of the account's GitHub Actions minutes, `main` about 70.
 
 ## Before publishing on the Play Store

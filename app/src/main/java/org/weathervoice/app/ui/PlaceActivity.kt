@@ -131,7 +131,7 @@ class PlaceActivity : BaseActivity() {
         background({
             val here = Weather.locate(this, store, p)
             val ready = listOf(here).filter { it.hasPosition }
-            val f = Weather.upToDate(store, ready, 30 * 60_000L)[placeId] ?: Weather.cached(store, placeId, 6 * 3600_000L)
+            val f = Weather.upToDate(store, ready, 30 * 60_000L)[placeId] ?: Weather.cached(store, placeId, 12 * 3600_000L)
             f?.let { Messages.daily(this, store.language, here, it, System.currentTimeMillis() / 1000) }
         }) { said ->
             if (said == null) toast(R.string.network_error)

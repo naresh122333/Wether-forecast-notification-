@@ -12,11 +12,22 @@ FAILED=()
 
 has() { grep "$@" > /dev/null; } # grep -q would stop reading early, which counts as a failure of the pipe
 
-app_log() { adb logcat -d -s PhoneTest Speaker Voices VoiceService CheckJob Checker Scheduler Weather AudioHardening AndroidRuntime:E | grep -v "beginning of" || true; }
+# Only what was logged after the last mark counts. Clearing the log is not enough: Android 9 keeps its last
+# line, which could be an older "Spoke 1 of 1".
+mark() {
+  local id="mark-$RANDOM$RANDOM"
+  echo "$id" > "$OUT/mark"
+  adb logcat -c || true
+  adb shell log -t PhoneTest "$id"
+}
+log_since_mark() { adb logcat -d "$@" | sed "0,/$(cat "$OUT/mark")/d"; } # filters must let PhoneTest through
+
+app_log() { log_since_mark -s PhoneTest Speaker Voices VoiceService CheckJob Checker Scheduler Weather AudioHardening AndroidRuntime:E; }
 
 scenario() { # description, function
   echo; echo "=== $1"
   local code
+  mark
   set +e; (set -e; "$2"); code=$?; set -e
   app_log | grep -vE "^\S+ \S+ +[0-9]+ +[0-9]+ [A-Z] \S+ *: \s+at " | tail -70 || true
   if [ $code -eq 0 ]; then echo "PASS: $1"; else echo "FAIL: $1"; FAILED+=("$1"); fi
@@ -39,9 +50,9 @@ battery_limits() { # on | off
 deep_sleep() {
   adb shell dumpsys battery unplug
   adb shell dumpsys deviceidle enable > /dev/null
-  local answer; answer=$(adb shell dumpsys deviceidle force-idle)
-  echo "$answer"
-  [[ $answer == *"forced in to deep idle"* ]]
+  adb shell dumpsys deviceidle force-idle
+  sleep 10 # or a check could slip in before the whole system is asleep, and prove nothing
+  [ "$(adb shell dumpsys deviceidle get deep | tr -d '\r')" = IDLE ] || { echo "The phone is not in deep sleep"; return 1; }
 }
 wake() { adb shell dumpsys deviceidle unforce > /dev/null; adb shell dumpsys battery reset; adb shell input keyevent KEYCODE_WAKEUP; adb shell wm dismiss-keyguard; }
 
@@ -72,18 +83,27 @@ close_app() { # home, then until the process is gone, then the screen off
 }
 
 # A place whose alert is always due, and nothing announced yet, with the app closed.
-closed_with_warning_due() {
-  network enable # in case the test before this one failed half-way
+closed_with_warning_due() { # network: enable | disable
+  network "$1"
   in_app seedWarning
   start_app
+  # Android runs the first check by itself soon after the app opens. Let it finish, so that the only check
+  # from here on is the one that the test starts.
+  for _ in $(seq 1 30); do if spoken; then break; fi; sleep 1; done
   close_app
   adb shell "run-as $PKG sed -i '/ledger:/d' shared_prefs/weather_voice.xml"
-  adb logcat -c
+  mark
 }
 
-regular_check() { adb shell cmd jobscheduler run $PKG 1; }
+regular_check() { adb shell cmd jobscheduler run $PKG 3; }
 
-spoken() { adb logcat -d -s Speaker:I | has "Spoke 1 of 1"; }
+# What the system did with the checks, for when nothing was spoken.
+check_history() {
+  adb shell dumpsys jobscheduler 2>/dev/null | sed -n '/Job history/,/^$/p' | grep -F "$PKG" | tail -6 || true
+  log_since_mark | grep -E "JobScheduler|JobServiceContext|ActivityManager.*$PKG" | cut -c1-220 | tail -12 || true
+}
+
+spoken() { log_since_mark -s PhoneTest Speaker | has "Spoke 1 of 1"; }
 
 expect_speech() { # seconds
   local now player="" end=$((SECONDS + $1))
@@ -96,14 +116,14 @@ expect_speech() { # seconds
       # From Android 16 the system reports whether it muted the sound. "Would be muted" in the log
       # is only a preview of stricter rules for apps that target Android 17.
       if [[ $player == *mutedState:* && $player != *mutedState:none* ]] ||
-        adb logcat -d | grep "AudioHardening background playback" | grep -v "would be"; then
+        log_since_mark | grep "AudioHardening background playback" | grep -v "would be"; then
         echo "Android muted it"; return 1
       fi
       return 0
     fi
     sleep 0.5
   done
-  echo "Nothing was spoken"; return 1
+  echo "Nothing was spoken"; check_history; return 1
 }
 
 # --- what is tested
@@ -128,22 +148,30 @@ network() { adb shell svc wifi "$1"; adb shell svc data "$1"; }
 daily_asleep() {
   battery_limits on; exact_alarms allow
   in_app seedDaily
-  local due; due=$(adb logcat -d -s PhoneTest:I | sed -nE 's/.*Due at ([0-9:]{5}).*/\1/p' | tail -1)
+  local due; due=$(log_since_mark -s PhoneTest | sed -nE 's/.*Due at ([0-9:]{5}).*/\1/p' | tail -1)
   start_app
   close_app
   network disable
   deep_sleep
-  adb logcat -c
+  mark
   expect_speech 180
   network enable
-  adb logcat -d -s Speaker:I | has -E " $due:[0-3][0-9]\..*Spoke 1 of 1" || { echo "Not within 40 seconds of $due"; return 1; }
+  log_since_mark -s PhoneTest Speaker | has -E " $due:[0-3][0-9]\..*Spoke 1 of 1" || { echo "Not within 40 seconds of $due"; return 1; }
   adb shell dumpsys notification --noredact | has "daily:daily"
-  [ "$API" -lt 34 ] || adb logcat -d -s Speaker:I | has "Spoke 1 of 1 in te"
+  [ "$API" -lt 34 ] || log_since_mark -s PhoneTest Speaker | has "Spoke 1 of 1 in te"
 }
 
 warning_asleep() {
   battery_limits off; exact_alarms deny
-  closed_with_warning_due
+  closed_with_warning_due enable
+  deep_sleep
+  regular_check
+  expect_speech 60
+}
+
+warning_offline() {
+  battery_limits off; exact_alarms allow
+  closed_with_warning_due disable
   deep_sleep
   regular_check
   expect_speech 60
@@ -151,21 +179,21 @@ warning_asleep() {
 
 warning_by_alarm() {
   battery_limits on; exact_alarms allow
-  closed_with_warning_due
+  closed_with_warning_due enable
   regular_check
   expect_speech 60
 }
 
 warning_without_permissions() {
   battery_limits on; exact_alarms deny
-  closed_with_warning_due
+  closed_with_warning_due enable
   regular_check
   expect_speech 60
 }
 
 incoming_call() {
   battery_limits off; exact_alarms allow
-  closed_with_warning_due
+  closed_with_warning_due enable
   adb emu gsm call 5551234
   sleep 4
   regular_check
@@ -227,6 +255,7 @@ notifications grant
 [ "$API" -lt 31 ] || scenario "current location can be switched on by hand" location_steps
 scenario "daily forecast is spoken on time with the app closed, in deep sleep, without a connection" daily_asleep
 scenario "warning is spoken with the app closed, in deep sleep, without battery limits" warning_asleep
+scenario "warning is spoken with the app closed, in deep sleep, without a connection" warning_offline
 scenario "warning is spoken with the app closed, with battery limits but exact alarms allowed" warning_by_alarm
 scenario "warning is spoken with the app closed and neither permission" warning_without_permissions
 scenario "quiet while the phone rings, spoken after the call" incoming_call

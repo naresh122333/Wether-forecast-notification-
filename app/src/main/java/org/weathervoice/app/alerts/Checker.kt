@@ -11,7 +11,8 @@ import java.time.ZoneId
 
 /** One pass over all places: get the forecast, decide, notify. Returns what should be read aloud. */
 object Checker {
-    class Result(val speech: List<Utterance>, val needsRetry: Boolean)
+    /** [stale] if some place had to make do with an older forecast, or none. */
+    class Result(val speech: List<Utterance>, val stale: Boolean)
 
     /** The regular check brings new forecasts, unless the app has just been opened. */
     const val REGULAR_MAX_AGE_MS = 10 * 60_000L
@@ -19,8 +20,8 @@ object Checker {
     /** A daily forecast is read at its exact time from the last regular check, without waiting for the network. */
     const val DAILY_MAX_AGE_MS = 45 * 60_000L
 
-    /** Better than nothing when the service cannot be reached. */
-    private const val USABLE_AGE_MS = 6 * 3600_000L
+    /** Better than silence without a connection, and enough for a phone that is offline all night. */
+    private const val USABLE_AGE_MS = 12 * 3600_000L
 
     @Synchronized // the alarm and the regular check can overlap
     fun run(context: Context, maxAgeMs: Long): Result {
@@ -30,7 +31,6 @@ object Checker {
         val zone = ZoneId.systemDefault()
         val nowSec = nowMs / 1000
         val speech = ArrayList<Utterance>()
-        var retry = false
 
         val places = store.places().map { Weather.locate(context, store, it) }.filter { it.hasPosition }
         val forecasts = Weather.upToDate(store, places, maxAgeMs)
@@ -40,9 +40,7 @@ object Checker {
 
             val forecast = forecasts[place.id] ?: Weather.cached(store, place.id, USABLE_AGE_MS)
             if (forecast == null) {
-                // Leaves "last daily" untouched, so a due forecast is still due on the retry.
-                retry = true
-                continue
+                continue // "last daily" stays as it was, so a due forecast is still due once there is one
             }
 
             if (dailyDue) {
@@ -66,6 +64,6 @@ object Checker {
         }
         Log.i("Checker", "${places.size} places, ${forecasts.size} up to date, ${speech.size} to say")
         // Warnings first.
-        return Result(speech.sortedByDescending { it.severe }, retry)
+        return Result(speech.sortedByDescending { it.severe }, stale = forecasts.size < places.size)
     }
 }

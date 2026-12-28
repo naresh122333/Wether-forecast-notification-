@@ -37,7 +37,7 @@ class VoiceService : Service() {
                     CHECK -> {
                         val result = Checker.run(this, Checker.DAILY_MAX_AGE_MS)
                         Scheduler.scheduleNextDaily(this)
-                        if (result.needsRetry) Scheduler.checkSoon(this)
+                        if (result.stale) Scheduler.checkWhenOnline(this)
                         say(result.speech, asked = false)
                     }
                     SPEAK -> say(texts, asked = false)
