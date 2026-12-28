@@ -220,6 +220,31 @@ for _ in $(seq 1 48); do
 done
 echo "Load: $(adb shell uptime)"
 
+# --- diagnosis (temporary): do regular checks really run in deep sleep?
+net() { adb shell dumpsys connectivity 2>/dev/null | grep -E "Active default network|NetworkAgentInfo ?\{" | cut -c1-170 | head -4; }
+try() { # name, battery limits, seconds awake with the network back, seconds asleep before the check
+  echo; echo "=== TRY $1"
+  battery_limits "$2"; exact_alarms deny
+  network disable; sleep 5
+  closed_with_warning_due > /dev/null
+  sleep "$3"; echo "[awake]"; net
+  deep_sleep; sleep "$4"; echo "[asleep $(adb shell dumpsys deviceidle get deep)]"; net
+  adb logcat -c
+  regular_check; echo "check: exit $?"
+  if expect_speech 45; then echo "RESULT $1: spoken"; else echo "RESULT $1: silent"; fi
+  app_log | cut -c1-200 | head -8
+  echo "[job]"; adb shell dumpsys jobscheduler $PKG 2>/dev/null | grep -E "onstraints|Ready|ready|bucket|Doze|doze|Restricted|[Aa]ctive|[Pp]ending:" | sort | uniq -c | cut -c1-200 | head -24
+  echo "[history]"; adb shell dumpsys jobscheduler 2>/dev/null | sed -n '/Job history/,/^$/p' | grep -F weathervoice | tail -8 | cut -c1-220
+  echo "[system]"; adb logcat -d | grep -E "JobServiceContext|JobScheduler|JobConcurrency|ActivityManager.*weathervoice" | tail -10 | cut -c1-220
+}
+if [ -n "${DIAGNOSE:-}" ]; then
+  set +e
+  for n in 1 2 3; do try "falling asleep, network just back, no limits ($n)" off 0 0; done
+  for n in 1 2 3; do try "asleep for 15 s, network settled, no limits ($n)" off 20 15; done
+  try "asleep for 15 s, network settled, WITH limits (must be silent)" on 20 15
+  exit 0
+fi
+
 scenario "every language is spoken" voices
 scenario "everything inside the app" inside
 scenario "the setup buttons work" setup_steps

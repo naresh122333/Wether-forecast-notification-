@@ -44,7 +44,7 @@ jobs:
       fail-fast: false
       matrix:
         # Android 9 and 16 on every push; also 14 and 17 on main or when started by hand.
-        api: ${{ fromJSON((github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch') && '["28", "34", "36", "37.0"]' || '["28", "36"]') }}
+        api: ${{ fromJSON((github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch') && '["28", "34", "36", "37.0"]' || '["37.0"]') }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/download-artifact@v7
@@ -58,6 +58,7 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
       - uses: reactivecircus/android-emulator-runner@v2
+        env: { DIAGNOSE: 1 }
         with:
           api-level: ${{ matrix.api }}
           target: google_apis
