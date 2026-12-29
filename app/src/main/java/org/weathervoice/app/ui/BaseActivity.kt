@@ -94,10 +94,7 @@ abstract class BaseActivity : Look() {
             setPadding(side - dp(if (back) 12 else 0) + dp(if (back) 0 else 4), dp(8), side - dp(if (action == null) 0 else 8), dp(4))
             minimumHeight = dp(60)
             if (back) addView(iconButton(R.drawable.ic_back, getString(R.string.back), R.color.ink) { finish() })
-            addView(label(title, 22f, bold = true).apply {
-                if (back) setPadding(dp(4), 0, 0, 0)
-                if (Build.VERSION.SDK_INT >= 28) isAccessibilityHeading = true
-            }, weight())
+            addView(label(title, 22f, bold = true).asHeading().apply { if (back) setPadding(dp(4), 0, 0, 0) }, weight())
             action?.let { addView(it) }
         })
         val scroll = ScrollView(this).apply { id = R.id.scroll; clipToPadding = false; setPadding(0, 0, 0, dp(24)) }
@@ -120,7 +117,7 @@ abstract class BaseActivity : Look() {
 
     // --- the weather at a place
 
-    /** The weather at a place now, on its own sky. [full] adds how it goes on. */
+    /** The weather at a place now, on its own sky. [full] is larger and tells how it goes on. */
     protected fun LinearLayout.weatherCard(p: Place, full: Boolean, onClick: (() -> Unit)? = null) {
         val f = Weather.cached(store, p.id, Checker.USABLE_AGE_MS)
         val nowSec = System.currentTimeMillis() / 1000
@@ -128,27 +125,36 @@ abstract class BaseActivity : Look() {
         val night = f != null && WeatherLook.isNight(f, nowSec)
         sky(WeatherLook.sky(hour?.code ?: -1, night, hour?.temp ?: Double.NaN), onClick) {
             if (onClick != null) addView(row { // otherwise the place is the title of the screen
-                addView(icon(R.drawable.ic_place, R.color.on_sky_soft, 20))
+                addView(icon(R.drawable.ic_place, R.color.on_sky_soft, 18))
                 space(8)
                 addView(label(Messages.name(context, p), 19f, bold = true, color = R.color.on_sky), weight())
                 addView(icon(R.drawable.ic_open, R.color.on_sky_soft))
             })
             if (f == null || hour == null) return@sky wide(label(getString(R.string.no_data), color = R.color.on_sky_soft), top = if (onClick == null) 0 else 8)
+            val degrees = label("${Messages.num(hour.temp)}°", if (full) 60f else 44f, color = R.color.on_sky).apply { includeFontPadding = false }
+            val picture = icon(WeatherLook.picture(hour.code, night), null, if (full) 104 else 64)
+            val beside = !full && !enlarged // degrees and picture before the words, which takes less height
             wide(row {
+                if (beside) {
+                    addView(degrees)
+                    space(8)
+                    addView(picture)
+                    space(12)
+                }
                 addView(column {
-                    addView(label("${Messages.num(hour.temp)}°", if (full) 60f else 44f, color = R.color.on_sky).apply { includeFontPadding = false })
+                    if (!beside) addView(degrees)
                     addView(label(conditionName(hour.code), if (full) 18f else 16f, bold = true, color = R.color.on_sky))
                     f.days.firstOrNull { it.epochDay == f.localEpochDay(nowSec) }?.let { d ->
-                        wide(skyFact(R.drawable.ic_temperature, highLow(d)), top = 6)
+                        wide(skyFact(R.drawable.ic_temperature, highLow(d)), top = if (beside) 2 else 6)
                         addView(skyFact(R.drawable.ic_umbrella, getString(R.string.rain_chance, Messages.num(d.rainChance))))
                     }
                 }, weight())
-                addView(icon(WeatherLook.picture(hour.code, night), null, if (full) 104 else 76))
+                if (!beside) addView(picture)
             }, top = if (onClick == null) 0 else 8)
             if (full) steps(f, nowSec, alone = onClick == null)
             store.weather(p.id)?.let { w ->
                 val t = Instant.ofEpochMilli(w.fetchedMs).atZone(ZoneId.systemDefault())
-                wide(label(getString(R.string.updated, clock(t.hour * 60 + t.minute)), 13f, color = R.color.on_sky_soft), top = 10)
+                wide(label(getString(R.string.updated, clock(t.hour * 60 + t.minute)), 13f, color = R.color.on_sky_soft), top = if (full) 10 else 6)
             }
         }
     }
@@ -162,7 +168,7 @@ abstract class BaseActivity : Look() {
     private fun skyFact(res: Int, text: String) = row {
         addView(icon(res, R.color.on_sky_soft, 18))
         space(6)
-        addView(label(text, 15f, color = R.color.on_sky_soft), weight())
+        addView(label(text, 14f, color = R.color.on_sky_soft), weight())
     }
 
     /** The next half day, three hours in each column. */

@@ -78,7 +78,7 @@ class AlertActivity : BaseActivity() {
                 expected = label(expectedText(), 15f, soft = true)
                 wide(row {
                     gravity = Gravity.TOP
-                    addView(icon(R.drawable.ic_calendar, R.color.ink_soft, 20))
+                    addView(icon(R.drawable.ic_calendar, R.color.ink_soft, 18))
                     space(10)
                     addView(expected, weight())
                 })
@@ -94,8 +94,9 @@ class AlertActivity : BaseActivity() {
         }
         card { if (alert.highRisk) reminders() else moments() }
         card {
-            addView(heading(getString(R.string.my_message), R.drawable.ic_message))
-            wide(textField(alert.message, R.string.my_message_hint) { text -> change(redraw = false) { it.copy(message = text) } }, top = 8)
+            titled(getString(R.string.my_message), R.drawable.ic_message, textField(alert.message, R.string.my_message_hint) { text ->
+                change(redraw = false) { it.copy(message = text) }
+            })
         }
         card(tight = true) {
             addView(toggle(getString(R.string.aloud), null, alert.aloud, R.drawable.ic_listen) { on -> change(redraw = false) { it.copy(aloud = on) } })
@@ -152,7 +153,7 @@ class AlertActivity : BaseActivity() {
         }
         divider()
         wide(row {
-            addView(icon(WeatherLook.icon(c), size = 22))
+            addView(icon(WeatherLook.icon(c)))
             space(12)
             addView(label(name, bold = true), weight())
             addView(iconButton(R.drawable.ic_remove, getString(R.string.remove_time, name), R.color.ink_soft) {

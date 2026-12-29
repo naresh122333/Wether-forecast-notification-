@@ -89,7 +89,7 @@ class PhoneTest {
     private val silentRules = Rules(
         dailyTimes = listOf((LocalTime.now().hour + 12) % 24 * 60), rain = off, hot = off, wind = off,
     )
-    private val todaysWeather = By.text(Pattern.compile("High .+Low .+"))
+    private val todaysWeather = By.text(Pattern.compile("High\\h.+Low\\h.+")) // with spaces that do not break
 
     @get:Rule val test = TestName()
 

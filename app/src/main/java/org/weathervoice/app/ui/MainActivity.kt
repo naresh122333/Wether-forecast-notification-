@@ -66,6 +66,7 @@ class MainActivity : BaseActivity() {
             if (places.isNotEmpty()) wide(label(getString(R.string.auto_refresh), 13f, soft = true), top = 20)
             wide(label(getString(R.string.attribution), 13f, soft = true).apply {
                 minHeight = dp(48)
+                pressable()
                 setOnClickListener { Setup.open(this@MainActivity, Intent(Intent.ACTION_VIEW, Uri.parse("https://open-meteo.com/"))) }
             }, top = 12)
         }
@@ -114,7 +115,7 @@ class MainActivity : BaseActivity() {
                 addView(row {
                     addView(icon(WeatherLook.icon(danger), R.color.on_danger, 32))
                     space(12)
-                    addView(label(getString(Messages.title(danger)), 20f, bold = true, color = R.color.on_danger), weight())
+                    addView(label(getString(Messages.title(danger)), 20f, bold = true, color = R.color.on_danger).asHeading(), weight())
                 })
                 wide(label(said.text, color = R.color.on_danger), top = 6)
                 wide(outlined(getString(R.string.stop_reminders), R.color.on_danger, R.drawable.ic_silent) {

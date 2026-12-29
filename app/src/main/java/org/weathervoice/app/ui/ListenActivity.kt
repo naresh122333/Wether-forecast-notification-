@@ -73,8 +73,8 @@ class ListenActivity : BaseActivity() {
         gravity = Gravity.TOP
         if (risk) boxed(R.color.danger_bg)
         addView(when {
-            line.fact == null -> icon(R.drawable.ic_ok, R.color.ink_soft, 22)
-            else -> icon(WeatherLook.icon(line.fact), if (risk) R.color.danger else R.color.accent, 22)
+            line.fact == null -> icon(R.drawable.ic_ok, R.color.ink_soft)
+            else -> icon(WeatherLook.icon(line.fact), if (risk) R.color.danger else R.color.accent)
         })
         space(12)
         addView(label(line.text, soft = line.tone == Messages.Tone.NOTHING, color = R.color.danger.takeIf { risk }), weight())

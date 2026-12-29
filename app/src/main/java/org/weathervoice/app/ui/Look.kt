@@ -104,6 +104,9 @@ abstract class Look : Activity() {
         private companion object { val WORDS = Regex("(?<=[-/])|[ \n]") }
     }
 
+    /** Screen readers can jump from heading to heading. */
+    protected fun TextView.asHeading() = apply { if (Build.VERSION.SDK_INT >= 28) isAccessibilityHeading = true }
+
     /** An icon or, without a [color] of its own, a picture. The text beside it says the same, so screen readers pass over it. */
     protected fun icon(res: Int, color: Int? = R.color.accent, size: Int = 24) = ImageView(this).apply {
         setImageResource(res)
@@ -130,7 +133,7 @@ abstract class Look : Activity() {
     protected fun badge(res: Int, tint: Tint = Tint.ACCENT) = ImageView(this).apply {
         setImageDrawable(badgeDrawable(res, tint))
         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-        layoutParams = LinearLayout.LayoutParams(dp(BADGE), dp(BADGE)).apply { marginEnd = dp(14) }
+        layoutParams = LinearLayout.LayoutParams(dp(BADGE), dp(BADGE)).apply { marginEnd = dp(12) }
     }
 
     private fun badgeDrawable(res: Int, tint: Tint): Drawable {
@@ -151,7 +154,7 @@ abstract class Look : Activity() {
         minimumHeight = dp(32)
         addView(icon(res, color))
         space(12)
-        addView(label(text, 17f, bold = true).apply { if (Build.VERSION.SDK_INT >= 28) isAccessibilityHeading = true }, weight())
+        addView(label(text, 17f, bold = true).asHeading(), weight())
     }
 
     // --- surfaces
@@ -168,6 +171,11 @@ abstract class Look : Activity() {
         setPadding(dp(10), dp(8), dp(10), dp(8))
     }
 
+    /** Shows where the finger is, on something that is no button. */
+    protected fun View.pressable() {
+        background = RippleDrawable(ColorStateList.valueOf(getColor(R.color.line)), null, rounded(R.color.card, 12))
+    }
+
     private fun ripple(shape: Drawable, color: Int = R.color.line) = RippleDrawable(ColorStateList.valueOf(getColor(color)), shape, null)
 
     /** [tight] if it begins and ends with controls, which bring enough room of their own. */
@@ -182,7 +190,7 @@ abstract class Look : Activity() {
     protected fun LinearLayout.note(text: String, res: Int) = card(R.color.tint) {
         addView(row {
             addView(icon(res))
-            space(14)
+            space(12)
             addView(label(text), weight())
         })
     }
@@ -256,6 +264,7 @@ abstract class Look : Activity() {
         val edge = GradientDrawable().apply { cornerRadius = dp(14).toFloat(); setStroke(dp(1), getColor(color)) }
         background = RippleDrawable(ColorStateList.valueOf(getColor(R.color.on_sky_line)), edge, rounded(R.color.card, 14))
         setPadding(dp(14), dp(8), dp(14), dp(8))
+        minWidth = dp(72)
     }
 
     private fun Button.plain(text: String, onClick: () -> Unit) {
@@ -308,6 +317,7 @@ abstract class Look : Activity() {
         }, weight())
         addView(switch, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(-8); bottomMargin = dp(-8) }) // into the room of the row
         setOnClickListener { switch.toggle() }
+        pressable()
         // For screen readers, too, the whole row is the switch.
         readAs(listOfNotNull(title, detail).joinToString(". "))
         accessibilityDelegate = object : View.AccessibilityDelegate() {
@@ -331,18 +341,28 @@ abstract class Look : Activity() {
     /** A number with minus and plus buttons. With [bare], the title is only for screen readers. */
     protected fun stepper(title: String, start: Int, range: IntRange, step: Int, bare: Boolean = false, change: (Int) -> Unit): View = row {
         var value = start
-        val shown = label(Messages.num(value.toDouble()), 18f, bold = true).apply { gravity = Gravity.CENTER; minWidth = dp(44) }
-        fun move(by: Int) {
-            value = (value + by).coerceIn(range)
+        val shown = label("", 18f, bold = true).apply { gravity = Gravity.CENTER; minWidth = dp(44) }
+        val sides = ArrayList<View>()
+        fun show() {
             shown.text = Messages.num(value.toDouble())
+            sides.zip(listOf(value > range.first, value < range.last)).forEach { (side, possible) ->
+                side.isEnabled = possible
+                side.alpha = if (possible) 1f else 0.4f
+            }
+        }
+        fun side(res: Int, name: Int, by: Int) = iconButton(res, "${getString(name)}: $title", circle = true) {
+            value = (value + by).coerceIn(range)
+            show()
             change(value)
         }
-        fun side(res: Int, name: Int, by: Int) = iconButton(res, "${getString(name)}: $title", circle = true) { move(by) }
+        sides += side(R.drawable.ic_less, R.string.less, -step)
+        sides += side(R.drawable.ic_add, R.string.more, step)
+        show()
         minimumHeight = dp(56)
         if (!bare) addView(label(title, soft = true).apply { setPadding(0, 0, dp(8), 0) }, weight())
-        addView(side(R.drawable.ic_less, R.string.less, -step))
+        addView(sides[0])
         addView(shown)
-        addView(side(R.drawable.ic_add, R.string.more, step))
+        addView(sides[1])
     }
 
     /** One of several: a list or, if [beside] and all names fit, the parts of a bar. [used] is the width that something else takes. */
@@ -391,6 +411,16 @@ abstract class Look : Activity() {
         typeface = Typeface.DEFAULT_BOLD
         gravity = Gravity.CENTER
         setPadding(dp(4), 0, dp(4), 0)
+    }
+
+    /** Something to type in below its title, which is its name for screen readers. */
+    protected fun LinearLayout.titled(title: String, res: Int, field: EditText) {
+        field.id = R.id.text_field
+        field.isSaveEnabled = false // the page is always drawn with the right text
+        val heading = heading(title, res)
+        heading.getChildAt(heading.childCount - 1).labelFor = R.id.text_field
+        addView(heading)
+        wide(field, top = 8)
     }
 
     /** Calls back with the trimmed text after every keystroke. */

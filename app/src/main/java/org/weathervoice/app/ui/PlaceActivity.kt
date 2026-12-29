@@ -46,10 +46,7 @@ class PlaceActivity : BaseActivity() {
                 startActivity(Intent(this@PlaceActivity, ListenActivity::class.java).putExtra(ID, placeId))
             })
             addView(week)
-            card {
-                addView(heading(getString(R.string.place_name), R.drawable.ic_name))
-                wide(nameField(p), top = 8)
-            }
+            card { titled(getString(R.string.place_name), R.drawable.ic_name, nameField(p)) }
             card(tight = true) { daily(r) }
             card(tight = true) {
                 addView(row {
@@ -83,7 +80,7 @@ class PlaceActivity : BaseActivity() {
             addView(row {
                 addView(icon(R.drawable.ic_calendar, R.color.on_sky))
                 space(12)
-                addView(label(getString(R.string.week), 17f, bold = true, color = R.color.on_sky), weight())
+                addView(label(getString(R.string.week), 17f, bold = true, color = R.color.on_sky).asHeading(), weight())
             })
             for (d in f.days.filter { it.epochDay in today..today + 6 && !it.high.isNaN() }) {
                 divider(R.color.on_sky_line, top = 8)
