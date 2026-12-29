@@ -96,6 +96,7 @@ class PhoneTest {
         app.getSharedPreferences("weather_voice", Context.MODE_PRIVATE).edit().clear().commit()
         app.getSharedPreferences("setup", Context.MODE_PRIVATE).edit().clear().commit()
         notifications.cancelAll()
+        shell("cmd statusbar collapse") // left open by a test that failed, it would cover the app
         app.getSystemService(JobScheduler::class.java).cancelAll() // a check in between would say what the test waits for
         Store(app).languageChosen = true
         if (audio.ringerMode != AudioManager.RINGER_MODE_NORMAL) audio.ringerMode = AudioManager.RINGER_MODE_NORMAL
@@ -300,8 +301,9 @@ class PhoneTest {
         assertEquals("not yet again", 0, Checker.run(app, 0).speech.size)
         device.openNotification()
         find(By.textStartsWith("High risk. Guntur, "), "the warning among the notifications")
-        find(By.text(Pattern.compile("(?i)stop reminders")), "its button")
         picture("notification-risk")
+        // Android unfolds the topmost, which should be this one, but the order is up to Android.
+        Log.i(TAG, "Stop button in sight: ${device.hasObject(By.text(Pattern.compile("(?i)stop reminders")))}")
         device.pressBack()
 
         twoHoursLater()

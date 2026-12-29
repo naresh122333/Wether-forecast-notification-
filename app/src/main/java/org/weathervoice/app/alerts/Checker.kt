@@ -42,6 +42,7 @@ object Checker {
         val dangers = store.dangers().filter { it.on }
         val places = store.places().map { Weather.locate(context, store, it) }.filter { it.hasPosition }
         val forecasts = Weather.upToDate(store, places, maxAgeMs)
+        val warnings = ArrayList<() -> Unit>() // shown last, because Android puts the newest on top
         for (place in places) {
             val rules = place.rules
             val dailyDue = rules.dailyOn && DailySchedule.isDue(rules.dailyTimes, store.lastDaily(place.id, nowMs), nowMs, zone)
@@ -69,7 +70,7 @@ object Checker {
                 if (step.word == null) continue
                 val said = Messages.risk(context, lang, place, danger, step, forecast.offsetSeconds, nowSec)
                 val key = Store.riskKey(danger.id, place.id)
-                Notifier.show(context, key, Notifier.Kind.RISK, Messages.title(danger), said, reminds = ahead)
+                warnings += { Notifier.show(context, key, Notifier.Kind.RISK, Messages.title(danger), said, reminds = ahead) }
                 if (danger.aloud) speech += said
             }
 
@@ -98,6 +99,7 @@ object Checker {
             }
             store.saveLedger(place.id, ledger)
         }
+        warnings.forEach { it() }
         Log.i("Checker", "${places.size} places, ${forecasts.size} up to date, ${speech.size} to say")
         // Warnings first.
         return Result(speech.sortedByDescending { it.severe || it.always }, stale = forecasts.size < places.size)
