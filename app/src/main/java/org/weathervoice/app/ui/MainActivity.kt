@@ -75,7 +75,12 @@ class MainActivity : BaseActivity() {
         wide(button(getString(R.string.add_place), primary = places.isEmpty()) {
             startActivity(Intent(this@MainActivity, SearchActivity::class.java))
         }, top = 16)
-        if (places.isNotEmpty()) wide(button(getString(R.string.refresh), primary = false) { refresh(force = true) })
+        if (places.isNotEmpty()) {
+            wide(button(getString(R.string.my_alerts), primary = false) {
+                startActivity(Intent(this@MainActivity, MyAlertsActivity::class.java))
+            })
+            wide(button(getString(R.string.refresh), primary = false) { refresh(force = true) })
+        }
         wide(button(getString(R.string.settings), primary = false) {
             startActivity(Intent(this@MainActivity, SettingsActivity::class.java))
         })

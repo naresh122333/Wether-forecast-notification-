@@ -89,6 +89,7 @@ data class Hour(
     val gust: Double = Double.NaN,
     val uv: Double = Double.NaN,
     val aqi: Double = Double.NaN,
+    val humidity: Double = Double.NaN,
 )
 
 data class Day(val epochDay: Long, val code: Int, val high: Double, val low: Double, val rainChance: Double)

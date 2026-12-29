@@ -5,8 +5,10 @@ import android.util.Log
 import org.weathervoice.app.R
 import org.weathervoice.app.core.AlertRules
 import org.weathervoice.app.core.DailySchedule
+import org.weathervoice.app.core.MyAlertRules
 import org.weathervoice.app.data.Store
 import org.weathervoice.app.data.Weather
+import java.time.LocalTime
 import java.time.ZoneId
 
 /** One pass over all places: get the forecast, decide, notify. Returns what should be read aloud. */
@@ -21,7 +23,7 @@ object Checker {
     const val DAILY_MAX_AGE_MS = 45 * 60_000L
 
     /** Better than silence without a connection, and enough for a phone that is offline all night. */
-    private const val USABLE_AGE_MS = 12 * 3600_000L
+    const val USABLE_AGE_MS = 12 * 3600_000L
 
     @Synchronized // the alarm and the regular check can overlap
     fun run(context: Context, maxAgeMs: Long): Result {
@@ -32,6 +34,8 @@ object Checker {
         val nowSec = nowMs / 1000
         val speech = ArrayList<Utterance>()
 
+        val clock = LocalTime.now(zone)
+        val mine = store.alerts().filter { it.on }
         val places = store.places().map { Weather.locate(context, store, it) }.filter { it.hasPosition }
         val forecasts = Weather.upToDate(store, places, maxAgeMs)
         for (place in places) {
@@ -61,9 +65,19 @@ object Checker {
                 ledger.record(alert, nowSec)
             }
             store.saveLedger(place.id, ledger)
+
+            for (alert in mine) {
+                if (!alert.appliesTo(place.id)) continue
+                val told = store.told(alert.id, place.id)
+                val due = MyAlertRules.due(alert, forecast, told, nowSec, clock.hour * 60 + clock.minute) ?: continue
+                val said = Messages.mine(context, lang, place, alert, due, forecast.offsetSeconds, nowSec)
+                Notifier.show(context, "mine:${alert.id}:${place.id}", Notifier.Kind.MINE, R.string.my_alert, said)
+                speech += said
+                store.saveTold(alert.id, place.id, told.after(due, forecast.localEpochDay(nowSec)))
+            }
         }
         Log.i("Checker", "${places.size} places, ${forecasts.size} up to date, ${speech.size} to say")
         // Warnings first.
-        return Result(speech.sortedByDescending { it.severe }, stale = forecasts.size < places.size)
+        return Result(speech.sortedByDescending { it.severe || it.always }, stale = forecasts.size < places.size)
     }
 }

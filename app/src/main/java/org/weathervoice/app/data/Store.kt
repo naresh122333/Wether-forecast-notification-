@@ -5,7 +5,9 @@ import android.content.SharedPreferences
 import org.json.JSONArray
 import org.json.JSONObject
 import org.weathervoice.app.core.Ledger
+import org.weathervoice.app.core.MyAlert
 import org.weathervoice.app.core.Place
+import org.weathervoice.app.core.Told
 
 /** Everything the app remembers. It stays on the phone. */
 class Store(context: Context) {
@@ -40,9 +42,43 @@ class Store(context: Context) {
     fun update(id: String, change: (Place) -> Place) =
         synchronized(LOCK) { write(places().map { if (it.id == id) change(it) else it }) }
 
+    /** Removes a place with everything about it, including the user's alerts for that place alone. */
     fun remove(id: String) = synchronized(LOCK) {
         write(places().filter { it.id != id })
+        writeAlerts(alerts().filter { it.placeId != id })
         prefs.edit().remove("ledger:$id").remove("daily:$id").remove("weather:$id").apply()
+        forgetTold { it.endsWith(":$id") }
+    }
+
+    fun alerts(): List<MyAlert> {
+        val a = JSONArray(prefs.getString("alerts", "[]"))
+        return List(a.length()) { MyAlert.from(a.getJSONObject(it)) }
+    }
+
+    fun alert(id: String) = alerts().firstOrNull { it.id == id }
+
+    /** Adds or replaces an alert. What it has said before is forgotten, as it may now mean something else. */
+    fun saveAlert(a: MyAlert) = synchronized(LOCK) {
+        val all = alerts()
+        writeAlerts(if (all.any { it.id == a.id }) all.map { if (it.id == a.id) a else it } else all + a)
+        forgetTold { it.startsWith("told:${a.id}:") }
+    }
+
+    fun removeAlert(id: String) = synchronized(LOCK) {
+        writeAlerts(alerts().filter { it.id != id })
+        forgetTold { it.startsWith("told:$id:") }
+    }
+
+    private fun writeAlerts(all: List<MyAlert>) =
+        prefs.edit().putString("alerts", JSONArray(all.map { it.toJson() }).toString()).apply()
+
+    fun told(alert: String, place: String) = Told.decode(prefs.getString("told:$alert:$place", null))
+    fun saveTold(alert: String, place: String, t: Told) = prefs.edit().putString("told:$alert:$place", t.encode()).apply()
+
+    private fun forgetTold(which: (String) -> Boolean) {
+        val edit = prefs.edit()
+        prefs.all.keys.filter { it.startsWith("told:") && which(it) }.forEach { edit.remove(it) }
+        edit.apply()
     }
 
     private fun write(all: List<Place>) =

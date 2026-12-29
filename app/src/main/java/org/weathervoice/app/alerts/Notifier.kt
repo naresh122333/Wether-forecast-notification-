@@ -14,7 +14,7 @@ import org.weathervoice.app.ui.MainActivity
 import java.time.LocalTime
 
 object Notifier {
-    enum class Kind { DAILY, ALERT, SEVERE }
+    enum class Kind { DAILY, ALERT, SEVERE, MINE }
 
     const val SERVICE_ID = 1
     private const val ALERT_ID = 2
@@ -34,6 +34,7 @@ object Notifier {
             listOf(
                 channel("severe", R.string.ch_severe, NotificationManager.IMPORTANCE_HIGH),
                 channel("alerts", R.string.ch_alerts, NotificationManager.IMPORTANCE_HIGH),
+                channel("mine", R.string.my_alerts, NotificationManager.IMPORTANCE_HIGH),
                 channel("daily", R.string.ch_daily, NotificationManager.IMPORTANCE_DEFAULT),
                 channel("quiet", R.string.ch_quiet, NotificationManager.IMPORTANCE_LOW),
                 channel("service", R.string.ch_service, NotificationManager.IMPORTANCE_LOW),
@@ -46,11 +47,12 @@ object Notifier {
         createChannels(context)
         val store = Store(context)
         val c = store.language.wrap(context)
-        val overrides = kind == Kind.SEVERE && store.severeOverride
+        val overrides = said.always || (kind == Kind.SEVERE && store.severeOverride)
         val channel = when {
             quietNow(store) && !overrides -> "quiet"
             kind == Kind.SEVERE -> "severe"
             kind == Kind.ALERT -> "alerts"
+            kind == Kind.MINE -> "mine"
             else -> "daily"
         }
         val listen = Intent(context, VoiceService::class.java).setAction(VoiceService.SPEAK_NOW)
@@ -63,7 +65,7 @@ object Notifier {
             .setContentTitle(c.getString(title))
             .setContentText(said.text)
             .setStyle(Notification.BigTextStyle().bigText(said.text))
-            .setCategory(if (kind == Kind.SEVERE) Notification.CATEGORY_ALARM else Notification.CATEGORY_RECOMMENDATION)
+            .setCategory(if (overrides) Notification.CATEGORY_ALARM else Notification.CATEGORY_RECOMMENDATION)
             .setVisibility(Notification.VISIBILITY_PUBLIC)
             .setAutoCancel(true)
             .setContentIntent(openApp(context))
