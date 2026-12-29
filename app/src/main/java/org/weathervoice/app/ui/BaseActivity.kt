@@ -283,6 +283,12 @@ abstract class BaseActivity : Activity() {
         return getString(R.string.next_match, "$from – $to, ${Messages.name(this, p)}")
     }
 
+    /** What to say if [next] knows of nothing. Without readings, it does not mean that nothing is coming. */
+    protected fun noNext(a: MyAlert): String {
+        val told = store.places().any { p -> a.appliesTo(p.id) && Weather.cached(store, p.id, Checker.USABLE_AGE_MS)?.let { a.isTold(it.hours) } == true }
+        return getString(if (told) R.string.no_match else R.string.no_data)
+    }
+
     protected fun confirm(question: String, yes: () -> Unit) {
         AlertDialog.Builder(this).setMessage(question)
             .setNegativeButton(getString(R.string.cancel), null)

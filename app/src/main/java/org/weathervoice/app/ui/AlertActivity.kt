@@ -43,7 +43,7 @@ class AlertActivity : BaseActivity() {
     override fun onNewWeather() { expected?.text = expectedText() }
 
     /** When the chosen weather comes next, which shows whether the alert makes sense. */
-    private fun expectedText() = next(alert) ?: getString(R.string.no_match)
+    private fun expectedText() = next(alert) ?: noNext(alert)
 
     /** [redraw] only where the change shows or hides something, so that typing and plus and minus stay smooth. */
     private fun change(redraw: Boolean = true, how: (MyAlert) -> MyAlert) {

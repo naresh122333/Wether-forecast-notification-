@@ -179,8 +179,8 @@
     <string name="span_from">%1$s, %2$s থেকে।</string>
     <string name="span_until">%1$s, %2$s পর্যন্ত।</string>
     <string name="span_all_day">%1$s, সারা দিন।</string>
-    <string name="nothing_expected">আপনার বেছে নেওয়া আবহাওয়ার কোনো সম্ভাবনা নেই।</string>
-    <string name="nothing_else">আপাতত আর কিছুর সম্ভাবনা নেই।</string>
+    <string name="no_alerts_on">এই জায়গার জন্য কোনো সতর্কতা চালু নেই।</string>
+    <string name="nothing">কিছু নেই।</string>
     <string name="auto_refresh">অ্যাপ বন্ধ থাকলেও আবহাওয়া প্রায় প্রতি 30 মিনিটে নিজে থেকেই আপডেট হয়।</string>
     <string name="advice_storm">ঘরের ভিতরে থাকুন।</string>
     <string name="part_early">রাত</string>
@@ -190,4 +190,5 @@
     <string name="part_evening">সন্ধ্যা</string>
     <string name="part_night">রাত</string>
     <string name="clock">%1$s %2$sটা</string>
+    <string name="none">%1$s: কিছু নেই।</string>
 </resources>

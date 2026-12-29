@@ -179,8 +179,8 @@
     <string name="span_from">%1$s, %2$s पासून.</string>
     <string name="span_until">%1$s, %2$s पर्यंत.</string>
     <string name="span_all_day">%1$s, दिवसभर.</string>
-    <string name="nothing_expected">तुम्ही निवडलेले हवामान अपेक्षित नाही.</string>
-    <string name="nothing_else">सध्या आणखी काही अपेक्षित नाही.</string>
+    <string name="no_alerts_on">या ठिकाणासाठी कोणतीही सूचना चालू नाही.</string>
+    <string name="nothing">काही नाही.</string>
     <string name="auto_refresh">ॲप बंद असतानाही हवामान सुमारे दर 30 मिनिटांनी आपोआप अपडेट होते.</string>
     <string name="advice_storm">घरातच थांबा.</string>
     <string name="part_early">रात्री</string>
@@ -190,4 +190,5 @@
     <string name="part_evening">संध्याकाळी</string>
     <string name="part_night">रात्री</string>
     <string name="clock">%1$s %2$s</string>
+    <string name="none">%1$s: काही नाही.</string>
 </resources>

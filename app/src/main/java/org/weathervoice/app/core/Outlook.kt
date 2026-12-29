@@ -8,6 +8,12 @@ data class Span(val alert: MyAlert, val hours: List<Hour>, val from: Long?, val 
 
 data class OutlookDay(val epochDay: Long, val spans: List<Span>)
 
+/** What some hours of a day bring. [from] and [to] as in [Span]. */
+data class Stretch(val from: Long?, val to: Long?, val risk: Boolean, val facts: List<Fact>)
+
+/** Alerts whose weather is not in the forecast: [none], or for lack of readings there is no telling: [unknown]. */
+data class Missing(val none: List<MyAlert>, val unknown: List<MyAlert>)
+
 /** When the weather the user has switched on is expected, day by day. */
 object Outlook {
     /** The built-in alerts of a place that are switched on, in the form of own alerts. Their ids are the alert types. */
@@ -34,8 +40,41 @@ object Outlook {
         return (today..minOf(last, today + count - 1)).map { day ->
             val begin = day * 86400L - f.offsetSeconds
             val since = maxOf(begin, nowSec)
-            OutlookDay(day, events.mapNotNull { (a, e) -> span(a, e, since, begin + 86400L) }.sortedBy { it.from ?: 0 })
+            OutlookDay(day, events.mapNotNull { (a, e) -> span(a, e, since, begin + 86400L) }.sortedBy { it.from ?: 0L })
         }
+    }
+
+    /** In order of time and dangers first. What several alerts have to say about the same hours is said once. */
+    fun stretches(day: OutlookDay): List<Stretch> {
+        val said = HashSet<Triple<Long?, Long?, Fact>>()
+        return day.spans.groupBy { Triple(it.from, it.to, it.alert.highRisk) }.entries
+            .sortedBy { !it.key.third }.sortedBy { it.key.first ?: 0L } // the second sort keeps the order of the first
+            .mapNotNull { (key, spans) ->
+                val (from, to, risk) = key
+                val facts = spans.flatMap { it.alert.facts(it.hours) }.filter { said.add(Triple(from, to, it)) }
+                if (facts.isEmpty()) null else Stretch(from, to, risk, facts)
+            }
+    }
+
+    /** Which of the [alerts] have nothing in [days], which come from [days] for the same alerts. */
+    fun missing(alerts: List<MyAlert>, days: List<OutlookDay>, f: Forecast, nowSec: Long): Missing {
+        val coming = days.flatMap { day -> day.spans.map { it.alert } }.toSet()
+        val last = days.lastOrNull()?.epochDay ?: Long.MIN_VALUE
+        val hours = f.hours.filter { it.time + 3600 > nowSec && f.localEpochDay(it.time) <= last }
+        val (known, unknown) = alerts.filter { it !in coming }.partition { it.isTold(hours) }
+        // Where there is no heat, extreme heat need not be mentioned.
+        val builtIn = known.mapNotNull { a -> AlertType.entries.firstOrNull { it.name == a.id } }
+        return Missing(known.filter { a -> !Dangers.isReadyMade(a.id) || builtIn.none { a.covers(it) } }, unknown)
+    }
+
+    /** Days in a row that bring nothing are put together. */
+    fun inRows(days: List<OutlookDay>): List<List<OutlookDay>> {
+        val rows = ArrayList<MutableList<OutlookDay>>()
+        for (day in days) {
+            val row = rows.lastOrNull()
+            if (row != null && day.spans.isEmpty() && row[0].spans.isEmpty()) row += day else rows += mutableListOf(day)
+        }
+        return rows
     }
 
     private fun span(a: MyAlert, e: Event, since: Long, end: Long): Span? {

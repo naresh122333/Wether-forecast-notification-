@@ -11,7 +11,8 @@ language, even when the app is closed.
 - **High risk:** a list of dangers (thunderstorm, very heavy rain, extreme heat, very strong wind and others, plus the
   user's own) with trigger values to set. From a chosen number of hours before, the app reminds every 30 or 60 minutes
   until the danger is over, or says once that it is no longer expected. A button stops the reminders.
-- **Listen:** says at what times today or in the next 7 days the weather that is switched on is expected.
+- **Listen:** says at what times today or in the next 7 days the weather that is switched on is expected, and which of it
+  is not.
 - **Read aloud:** every notification is read aloud by itself. That can be switched off for each alert or for all.
 - **Languages:** English, Hindi, Telugu, Tamil, Kannada, Malayalam, Marathi, Bengali, for both text and voice.
 - **Quiet rules:** quiet hours (10 pm to 6 am unless changed), silent and Do Not Disturb, and never during a call.
