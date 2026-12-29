@@ -13,7 +13,7 @@ android {
         targetSdk = 36
         // CI passes its run number so each APK installs as an update over the last one.
         versionCode = (findProperty("versionCode") as String?)?.toInt() ?: 1
-        versionName = "1.5"
+        versionName = "1.6"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 

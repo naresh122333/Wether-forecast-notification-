@@ -106,7 +106,15 @@ data class Hour(
 
 data class Day(val epochDay: Long, val code: Int, val high: Double, val low: Double, val rainChance: Double)
 
+/** Some hours in one: the temperature at their beginning, the worst weather and the highest chance of rain in them. */
+data class Step(val time: Long, val temp: Double, val code: Int, val rainChance: Double)
+
 data class Forecast(val offsetSeconds: Int, val hours: List<Hour>, val days: List<Day>) {
+    /** How it goes on from the next full hour: up to [count] steps of [length] hours. */
+    fun steps(nowSec: Long, count: Int, length: Int): List<Step> = hours.filter { it.time > nowSec && !it.temp.isNaN() }.chunked(length).take(count).map { h ->
+        Step(h[0].time, h[0].temp, h.maxOf { it.code }, h.map { it.rainChance }.filterNot { it.isNaN() }.maxOrNull() ?: Double.NaN)
+    }
+
     fun hourAt(nowSec: Long): Hour? = hours.lastOrNull { it.time <= nowSec }?.takeIf { nowSec - it.time < 7200 }
     fun localEpochDay(nowSec: Long): Long = Math.floorDiv(nowSec + offsetSeconds, 86400L)
     fun localHour(nowSec: Long): Int = (Math.floorMod(nowSec + offsetSeconds, 86400L) / 3600).toInt()

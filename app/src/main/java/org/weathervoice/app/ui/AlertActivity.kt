@@ -2,7 +2,7 @@ package org.weathervoice.app.ui
 
 import android.app.AlertDialog
 import android.os.Bundle
-import android.view.View
+import android.view.Gravity
 import android.widget.LinearLayout
 import android.widget.TextView
 import org.json.JSONObject
@@ -40,7 +40,7 @@ class AlertActivity : BaseActivity() {
         state.putString(DRAFT, alert.toJson().toString())
     }
 
-    override fun onNewWeather() { expected?.text = expectedText() }
+    override fun onNewWeather() { expected?.text = whole(expectedText()) }
 
     /** When the chosen weather comes next, which shows whether the alert makes sense. */
     private fun expectedText() = next(alert) ?: noNext(alert)
@@ -50,7 +50,7 @@ class AlertActivity : BaseActivity() {
         alert = how(alert)
         save(alert)
         fetchWhatIsMissing()
-        if (redraw) draw() else expected?.text = expectedText()
+        if (redraw) draw() else expected?.text = whole(expectedText())
     }
 
     private fun changeCondition(i: Int, redraw: Boolean = true, how: (Condition) -> Condition) =
@@ -64,24 +64,29 @@ class AlertActivity : BaseActivity() {
 
     private fun draw() = screen(getString(heading()), back = true) {
         card {
-            addView(label(getString(R.string.conditions), bold = true))
-            if (alert.conditions.isEmpty()) addView(label(getString(R.string.need_condition), soft = true))
-            alert.conditions.forEachIndexed { i, c -> addView(condition(i, c)) }
-            if (!readyMade) addView(textButton(getString(R.string.add_condition)) { addCondition() })
+            addView(heading(getString(R.string.conditions), R.drawable.ic_cloud))
+            if (alert.conditions.isEmpty()) wide(label(getString(R.string.need_condition), soft = true), top = 8)
+            alert.conditions.forEachIndexed { i, c -> condition(i, c) }
+            if (!readyMade) wide(button(getString(R.string.add_condition), R.drawable.ic_add, primary = false) { addCondition() }, top = 14)
             if (alert.conditions.size > 1) {
-                addView(choices(listOf(getString(R.string.match_all), getString(R.string.match_any)), if (alert.all) 0 else 1) { i ->
+                wide(choices(listOf(getString(R.string.match_all), getString(R.string.match_any)), if (alert.all) 0 else 1, beside = true) { i ->
                     change(redraw = false) { it.copy(all = i == 0) }
                 })
             }
             expected = null
             if (alert.conditions.isNotEmpty()) {
-                expected = label(expectedText(), 15f, soft = true).apply { setPadding(0, dp(8), 0, 0) }
-                addView(expected)
+                expected = label(expectedText(), 15f, soft = true)
+                wide(row {
+                    gravity = Gravity.TOP
+                    addView(icon(R.drawable.ic_calendar, R.color.ink_soft, 18))
+                    space(10)
+                    addView(expected, weight())
+                })
             }
         }
         val places = store.places()
         if (places.size > 1) card {
-            addView(label(getString(R.string.for_place), bold = true))
+            addView(heading(getString(R.string.for_place), R.drawable.ic_place))
             val names = listOf(getString(R.string.all_places)) + places.map { Messages.name(context, it) }
             addView(choices(names, places.indexOfFirst { it.id == alert.placeId } + 1) { i ->
                 change(redraw = false) { it.copy(placeId = places.getOrNull(i - 1)?.id) }
@@ -89,18 +94,19 @@ class AlertActivity : BaseActivity() {
         }
         card { if (alert.highRisk) reminders() else moments() }
         card {
-            addView(label(getString(R.string.my_message), 14f, soft = true))
-            addView(textField(alert.message, R.string.my_message_hint) { text -> change(redraw = false) { it.copy(message = text) } })
-        }
-        card {
-            addView(toggle(getString(R.string.aloud), null, alert.aloud) { on -> change(redraw = false) { it.copy(aloud = on) } })
-            if (!alert.highRisk) addView(toggle(getString(R.string.important), getString(R.string.important_desc), alert.important) { on ->
-                change(redraw = false) { it.copy(important = on) }
+            titled(getString(R.string.my_message), R.drawable.ic_message, textField(alert.message, R.string.my_message_hint) { text ->
+                change(redraw = false) { it.copy(message = text) }
             })
         }
-        wide(button(getString(R.string.hear_example), primary = false) { example() }, top = 16)
+        card(tight = true) {
+            addView(toggle(getString(R.string.aloud), null, alert.aloud, R.drawable.ic_listen) { on -> change(redraw = false) { it.copy(aloud = on) } })
+            if (!alert.highRisk) wide(toggle(getString(R.string.important), getString(R.string.important_desc), alert.important, R.drawable.ic_night) { on ->
+                change(redraw = false) { it.copy(important = on) }
+            }, top = 8)
+        }
+        wide(button(getString(R.string.hear_example), R.drawable.ic_listen, primary = false) { example() }, top = 16)
         if (alert.conditions.isNotEmpty() && !readyMade) {
-            wide(textButton(getString(R.string.delete_alert), R.color.danger) {
+            wide(textButton(getString(R.string.delete_alert), R.color.danger, R.drawable.ic_delete) {
                 confirm(getString(R.string.delete_alert_confirm)) {
                     save(alert.copy(conditions = emptyList()))
                     finish()
@@ -110,16 +116,16 @@ class AlertActivity : BaseActivity() {
     }
 
     private fun LinearLayout.reminders() {
-        addView(label(getString(R.string.remind_every), bold = true))
+        addView(heading(getString(R.string.remind_every), R.drawable.ic_bell))
         addView(stepper(getString(R.string.lead), alert.hoursBefore, 1..24, 1) { v -> change(redraw = false) { it.copy(hoursBefore = v) } })
         val every = listOf(30, 60)
-        addView(choices(listOf(getString(R.string.every_30), getString(R.string.every_60)), every.indexOf(alert.everyMinutes)) { i ->
+        addView(choices(listOf(getString(R.string.every_30), getString(R.string.every_60)), every.indexOf(alert.everyMinutes), beside = true) { i ->
             change(redraw = false) { it.copy(everyMinutes = every[i]) }
         })
     }
 
     private fun LinearLayout.moments() {
-        addView(label(getString(R.string.tell_me), bold = true))
+        addView(heading(getString(R.string.tell_me), R.drawable.ic_bell))
         addView(toggle(getString(R.string.before_start), null, alert.hoursBefore > 0) { on ->
             change { it.copy(hoursBefore = if (on) MyAlert("").hoursBefore else 0) }
         })
@@ -137,56 +143,55 @@ class AlertActivity : BaseActivity() {
         }
     }
 
-    private fun condition(i: Int, c: Condition): View = column {
-        setPadding(0, dp(6), 0, dp(6))
+    private fun LinearLayout.condition(i: Int, c: Condition) {
         val name = getString(Messages.measure(c.measure))
         if (readyMade) {
-            if (c.measure == Measure.WEATHER) addView(label(Messages.skies(context, c.skies)))
-            else addView(stepper("$name · ${getString(if (c.above) R.string.above else R.string.below)}", c.value, c.measure.range, c.measure.step) { v ->
+            if (c.measure == Measure.WEATHER) return wide(label(Messages.skies(context, c.skies)), top = 8)
+            return addView(stepper("$name · ${getString(if (c.above) R.string.above else R.string.below)}", c.value, c.measure.range, c.measure.step) { v ->
                 changeCondition(i, redraw = false) { it.copy(value = v) }
             })
-            return@column
         }
-        val remove = textButton("✕", R.color.ink_soft) {
-            change { a -> a.copy(conditions = a.conditions.filterIndexed { n, _ -> n != i }) }
-        }.apply { contentDescription = getString(R.string.remove_time, name) }
-        if (c.measure == Measure.WEATHER) {
-            addView(row {
-                addView(label(name, soft = true), weight())
-                addView(remove, LinearLayout.LayoutParams(dp(48), dp(48)))
+        divider()
+        wide(row {
+            addView(icon(WeatherLook.icon(c)))
+            space(12)
+            addView(label(name, bold = true), weight())
+            addView(iconButton(R.drawable.ic_remove, getString(R.string.remove_time, name), R.color.ink_soft) {
+                change { a -> a.copy(conditions = a.conditions.filterIndexed { n, _ -> n != i }) }
             })
-            addView(label(Messages.skies(context, c.skies), 17f, bold = true).apply {
-                minHeight = dp(40)
-                setTextColor(getColor(R.color.accent))
-                setOnClickListener { chooseSkies(c.skies) { chosen -> changeCondition(i) { it.copy(skies = chosen) } } }
-            })
-        } else {
-            addView(stepper(name, c.value, c.measure.range, c.measure.step) { v -> changeCondition(i, redraw = false) { it.copy(value = v) } })
-            addView(row {
-                addView(choices(listOf(getString(R.string.above), getString(R.string.below)), if (c.above) 0 else 1, short = true) { n ->
-                    changeCondition(i, redraw = false) { it.copy(above = n == 0) }
-                }, weight())
-                addView(remove, LinearLayout.LayoutParams(dp(48), dp(48)))
-            })
+        }, top = 4)
+        if (c.measure == Measure.WEATHER) return addView(button(Messages.skies(context, c.skies), R.drawable.ic_name, primary = false) {
+            chooseSkies(c.skies) { chosen -> changeCondition(i) { it.copy(skies = chosen) } }
+        })
+        val sides = listOf(getString(R.string.above), getString(R.string.below))
+        val number = stepper(name, c.value, c.measure.range, c.measure.step, bare = true) { v -> changeCondition(i, redraw = false) { it.copy(value = v) } }
+        val beside = fit(sides, STEPPER)
+        val side = choices(sides, if (c.above) 0 else 1, beside = true, used = if (beside) STEPPER else 0) { n ->
+            changeCondition(i, redraw = false) { it.copy(above = n == 0) }
         }
+        if (beside) return addView(row {
+            addView(side, weight())
+            space(8)
+            addView(number)
+        })
+        addView(side)
+        addView(number.apply { (this as LinearLayout).gravity = Gravity.CENTER })
     }
 
     private fun addCondition() {
-        val names = Measure.entries.map { getString(Messages.measure(it)) }
-        AlertDialog.Builder(this).setTitle(getString(R.string.add_condition))
-            .setItems(names.toTypedArray()) { _, i ->
-                val measure = Measure.entries[i]
-                if (measure == Measure.WEATHER) {
-                    chooseSkies(emptySet()) { chosen -> change { it.copy(conditions = it.conditions + Condition(measure, skies = chosen)) } }
-                } else {
-                    change { it.copy(conditions = it.conditions + Condition(measure)) }
-                }
-            }.show()
+        ask(getString(R.string.add_condition), Measure.entries.map { WeatherLook.icon(Condition(it)) to getString(Messages.measure(it)) }) { i ->
+            val measure = Measure.entries[i]
+            if (measure == Measure.WEATHER) {
+                chooseSkies(emptySet()) { chosen -> change { it.copy(conditions = it.conditions + Condition(measure, skies = chosen)) } }
+            } else {
+                change { it.copy(conditions = it.conditions + Condition(measure)) }
+            }
+        }
     }
 
     private fun chooseSkies(now: Set<Sky>, done: (Set<Sky>) -> Unit) {
         val chosen = now.toMutableSet()
-        val names = Sky.entries.map { Messages.skies(this, setOf(it)) }
+        val names = Sky.entries.map { whole(Messages.skies(this, setOf(it))) }
         AlertDialog.Builder(this).setTitle(getString(R.string.m_weather))
             .setMultiChoiceItems(names.toTypedArray(), BooleanArray(names.size) { Sky.entries[it] in now }) { _, i, on ->
                 if (on) chosen += Sky.entries[i] else chosen -= Sky.entries[i]
@@ -219,5 +224,6 @@ class AlertActivity : BaseActivity() {
     companion object {
         const val ID = "id"
         private const val DRAFT = "draft"
+        private const val STEPPER = 156
     }
 }

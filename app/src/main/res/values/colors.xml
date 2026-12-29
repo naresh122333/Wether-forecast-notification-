@@ -1,14 +1,40 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="bg">#EFF4F8</color>
+    <color name="bg">#EEF4F9</color>
     <color name="card">#FFFFFF</color>
-    <color name="ink">#14232E</color>
-    <color name="ink_soft">#526370</color>
-    <color name="accent">#0B6184</color>
+    <color name="ink">#0F172A</color>
+    <color name="ink_soft">#475569</color>
+    <color name="accent">#0369A1</color>
     <color name="on_accent">#FFFFFF</color>
-    <color name="line">#D5DFE6</color>
-    <color name="warn_bg">#FFF0D1</color>
-    <color name="danger">#B3261E</color>
-    <color name="danger_bg">#FBE4E2</color>
+    <!-- Behind icons and on buttons of second rank. -->
+    <color name="tint">#E1F0FA</color>
+    <color name="line">#D3E0EA</color>
+    <!-- Around fields to type in. -->
+    <color name="edge">#73859A</color>
+    <color name="warn_bg">#FEF3C7</color>
+    <color name="warn_ink">#854D0E</color>
+    <color name="danger">#B91C1C</color>
+    <color name="danger_bg">#FDE8E8</color>
+    <!-- A danger that is on. -->
+    <color name="danger_card">#B3261E</color>
+    <color name="on_danger">#FFFFFF</color>
     <color name="icon_bg">#0B6184</color>
+
+    <!-- The sky behind the weather, by day and by night alike. White text on it has a contrast of at least 4.5. -->
+    <color name="sky_day_top">#0B4F8C</color>
+    <color name="sky_day_bottom">#166BB2</color>
+    <color name="sky_night_top">#0E1B3D</color>
+    <color name="sky_night_bottom">#27407C</color>
+    <color name="sky_cloud_top">#3B5165</color>
+    <color name="sky_cloud_bottom">#546C80</color>
+    <color name="sky_rain_top">#213E59</color>
+    <color name="sky_rain_bottom">#38678B</color>
+    <color name="sky_storm_top">#2A2948</color>
+    <color name="sky_storm_bottom">#4B4882</color>
+    <color name="sky_heat_top">#8A2C0D</color>
+    <color name="sky_heat_bottom">#BD430F</color>
+    <color name="on_sky">#FFFFFF</color>
+    <color name="on_sky_soft">#EAF3FA</color>
+    <color name="on_sky_rain">#E0F2FE</color>
+    <color name="on_sky_line">#40FFFFFF</color>
 </resources>

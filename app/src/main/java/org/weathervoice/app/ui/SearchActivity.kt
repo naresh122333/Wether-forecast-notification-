@@ -23,21 +23,19 @@ class SearchActivity : BaseActivity() {
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
         screen(getString(R.string.add_place), back = true) {
-            input = EditText(context).apply {
+            input = textField("", R.string.search_hint).apply {
                 id = R.id.search_field // lets Android keep the text when the phone is turned
-                hint = getString(R.string.search_hint)
                 inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS
                 imeOptions = EditorInfo.IME_ACTION_SEARCH
-                textSize = 18f
-                minHeight = dp(52)
-                setTextColor(getColor(R.color.ink))
-                setHintTextColor(getColor(R.color.ink_soft))
+                minHeight = dp(56)
+                compoundDrawablePadding = dp(10)
+                setCompoundDrawablesRelative(tinted(R.drawable.ic_search, R.color.ink_soft, 22), null, null, null)
                 setOnEditorActionListener { _, _, _ -> search(); true }
             }
-            wide(input)
-            wide(button(getString(R.string.search)) { search() })
+            wide(input, top = 4)
+            wide(button(getString(R.string.search), R.drawable.ic_search) { search() })
             if (store.places().none { it.isCurrent }) {
-                wide(button(getString(R.string.use_location), primary = false) { useLocation() })
+                wide(button(getString(R.string.use_location), R.drawable.ic_locate, primary = false) { useLocation() })
             }
             results = column()
             addView(results)
@@ -64,13 +62,20 @@ class SearchActivity : BaseActivity() {
     private fun show(found: List<GeoResult>?) {
         results.removeAllViews()
         if (found.isNullOrEmpty()) {
-            results.wide(label(getString(if (found == null) R.string.network_error else R.string.no_results)))
+            results.note(getString(if (found == null) R.string.network_error else R.string.no_results), R.drawable.ic_help)
             return
         }
         found.forEach { g ->
             results.card(onClick = { add(Place(UUID.randomUUID().toString(), g.name, g.lat, g.lon)) }) {
-                addView(label(g.name, 17f, bold = true))
-                if (g.region.isNotEmpty()) addView(label(g.region, 14f, soft = true))
+                addView(row {
+                    addView(badge(R.drawable.ic_place))
+                    addView(column {
+                        addView(label(g.name, 17f, bold = true))
+                        if (g.region.isNotEmpty()) addView(label(g.region, 14f, soft = true))
+                    }, weight())
+                    space(12)
+                    addView(icon(R.drawable.ic_add))
+                })
             }
         }
     }

@@ -130,6 +130,18 @@ class CoreTest {
         assertEquals(1, f.localHour(midnight + 3700))
     }
 
+    @Test fun nextHoursInSteps() {
+        val gap = Double.NaN
+        val f = forecast(
+            hour(0, code = 95), hour(1, temp = 31.0, chance = 10.0), hour(2, code = 63, chance = 80.0), hour(3, chance = gap),
+            hour(4, temp = gap), hour(5, temp = 28.0, chance = gap),
+        )
+        val first = Step(now + 3600, 31.0, 63, 80.0) // begins with the next full hour and has the worst of three
+        assertEquals(listOf(first, Step(now + 5 * 3600, 28.0, 1, gap)), f.steps(now + 60, 5, 3))
+        assertEquals(listOf(first), f.steps(now + 60, 1, 3))
+        assertTrue(f.steps(now + 6 * 3600, 5, 3).isEmpty())
+    }
+
     @Test fun parsesSearch() {
         assertTrue(OpenMeteo.parseSearch("""{"generationtime_ms":0.5}""").isEmpty())
         val r = OpenMeteo.parseSearch("""{"results":[{"name":"Guntur","admin1":"Andhra Pradesh","country":"India","latitude":16.3,"longitude":80.4}]}""")
