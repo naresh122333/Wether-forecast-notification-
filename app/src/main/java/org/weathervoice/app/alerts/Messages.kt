@@ -25,10 +25,7 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.OffsetDateTime
 import java.time.ZoneOffset
-import java.time.chrono.IsoChronology
 import java.time.format.DateTimeFormatter
-import java.time.format.DateTimeFormatterBuilder
-import java.time.format.FormatStyle
 import kotlin.math.roundToInt
 
 /**
@@ -291,13 +288,20 @@ object Messages {
     private fun at(time: Long, offsetSeconds: Int): OffsetDateTime =
         Instant.ofEpochSecond(time).atOffset(ZoneOffset.ofTotalSeconds(offsetSeconds))
 
-    /** "4 PM" rather than "4:00 PM", because it is mostly heard. */
+    /** "4 PM", and in the other languages "4 in the evening", because it is mostly heard and that is how people say it. */
     fun clock(c: Context, time: Long, offsetSeconds: Int): String {
         val t = at(time, offsetSeconds)
-        val short = DateTimeFormatterBuilder.getLocalizedDateTimePattern(null, FormatStyle.SHORT, IsoChronology.INSTANCE, locale(c))
-        val pattern = if (t.minute == 0 && 'a' in short) short.replace(Regex("\\W?mm"), "").replace("hh", "h") else short
-        // In one piece on the screen. The Speaker turns these spaces into usual ones.
-        return t.format(DateTimeFormatter.ofPattern(pattern, locale(c))).replace(' ', '\u00A0').replace('\u202F', '\u00A0')
+        val part = when (t.hour) {
+            in 0..3 -> R.string.part_early
+            in 4..11 -> R.string.part_morning
+            in 12..15 -> R.string.part_noon
+            in 16..17 -> R.string.part_afternoon
+            in 18..19 -> R.string.part_evening
+            else -> R.string.part_night
+        }
+        val hour = (t.hour + 11) % 12 + 1
+        val number = if (t.minute == 0) "$hour" else "$hour:${t.minute.toString().padStart(2, '0')}"
+        return c.getString(R.string.clock, c.getString(part), number).replace(' ', '\u00A0') // in one piece on the screen
     }
 
     /** With the day of the week, unless it is today. */

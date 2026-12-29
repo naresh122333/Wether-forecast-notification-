@@ -183,4 +183,11 @@
     <string name="nothing_else">இப்போதைக்கு வேறு எதுவும் எதிர்பார்க்கப்படவில்லை.</string>
     <string name="auto_refresh">செயலி மூடியிருந்தாலும் வானிலை சுமார் 30 நிமிடங்களுக்கு ஒருமுறை தானாகப் புதுப்பிக்கப்படும்.</string>
     <string name="advice_storm">வீட்டிற்குள்ளேயே இருங்கள்.</string>
+    <string name="part_early">இரவு</string>
+    <string name="part_morning">காலை</string>
+    <string name="part_noon">மதியம்</string>
+    <string name="part_afternoon">மாலை</string>
+    <string name="part_evening">மாலை</string>
+    <string name="part_night">இரவு</string>
+    <string name="clock">%1$s %2$s மணி</string>
 </resources>

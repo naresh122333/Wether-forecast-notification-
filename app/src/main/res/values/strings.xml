@@ -184,4 +184,11 @@
     <string name="nothing_else">Nothing else is expected so far.</string>
     <string name="auto_refresh">The weather refreshes by itself about every 30 minutes, even when the app is closed.</string>
     <string name="advice_storm">Stay indoors.</string>
+    <string name="part_early">AM</string>
+    <string name="part_morning">AM</string>
+    <string name="part_noon">PM</string>
+    <string name="part_afternoon">PM</string>
+    <string name="part_evening">PM</string>
+    <string name="part_night">PM</string>
+    <string name="clock">%2$s %1$s</string>
 </resources>

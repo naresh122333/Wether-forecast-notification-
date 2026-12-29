@@ -183,4 +183,11 @@
     <string name="nothing_else">सध्या आणखी काही अपेक्षित नाही.</string>
     <string name="auto_refresh">ॲप बंद असतानाही हवामान सुमारे दर 30 मिनिटांनी आपोआप अपडेट होते.</string>
     <string name="advice_storm">घरातच थांबा.</string>
+    <string name="part_early">रात्री</string>
+    <string name="part_morning">सकाळी</string>
+    <string name="part_noon">दुपारी</string>
+    <string name="part_afternoon">संध्याकाळी</string>
+    <string name="part_evening">संध्याकाळी</string>
+    <string name="part_night">रात्री</string>
+    <string name="clock">%1$s %2$s</string>
 </resources>

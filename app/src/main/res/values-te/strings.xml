@@ -183,4 +183,11 @@
     <string name="nothing_else">ప్రస్తుతానికి ఇంకేమీ వచ్చే అవకాశం లేదు.</string>
     <string name="auto_refresh">యాప్ మూసి ఉన్నా వాతావరణం సుమారు ప్రతి 30 నిమిషాలకు దానంతట అదే అప్‌డేట్ అవుతుంది.</string>
     <string name="advice_storm">ఇంట్లోనే ఉండండి.</string>
+    <string name="part_early">రాత్రి</string>
+    <string name="part_morning">ఉదయం</string>
+    <string name="part_noon">మధ్యాహ్నం</string>
+    <string name="part_afternoon">సాయంత్రం</string>
+    <string name="part_evening">సాయంత్రం</string>
+    <string name="part_night">రాత్రి</string>
+    <string name="clock">%1$s %2$s</string>
 </resources>

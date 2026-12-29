@@ -183,4 +183,11 @@
     <string name="nothing_else">തൽക്കാലം മറ്റൊന്നും പ്രതീക്ഷിക്കുന്നില്ല.</string>
     <string name="auto_refresh">ആപ്പ് അടച്ചിരുന്നാലും കാലാവസ്ഥ ഏകദേശം ഓരോ 30 മിനിറ്റിലും തനിയെ പുതുക്കും.</string>
     <string name="advice_storm">വീടിനുള്ളിൽ തന്നെ കഴിയുക.</string>
+    <string name="part_early">രാത്രി</string>
+    <string name="part_morning">രാവിലെ</string>
+    <string name="part_noon">ഉച്ചയ്ക്ക്</string>
+    <string name="part_afternoon">വൈകുന്നേരം</string>
+    <string name="part_evening">വൈകുന്നേരം</string>
+    <string name="part_night">രാത്രി</string>
+    <string name="clock">%1$s %2$s മണി</string>
 </resources>

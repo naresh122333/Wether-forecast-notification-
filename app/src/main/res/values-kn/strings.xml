@@ -183,4 +183,11 @@
     <string name="nothing_else">ಸದ್ಯಕ್ಕೆ ಬೇರೆ ಯಾವುದರ ನಿರೀಕ್ಷೆಯೂ ಇಲ್ಲ.</string>
     <string name="auto_refresh">ಆ್ಯಪ್ ಮುಚ್ಚಿದ್ದರೂ ಹವಾಮಾನ ಸುಮಾರು ಪ್ರತಿ 30 ನಿಮಿಷಕ್ಕೆ ತಾನಾಗಿಯೇ ಅಪ್‌ಡೇಟ್ ಆಗುತ್ತದೆ.</string>
     <string name="advice_storm">ಮನೆಯೊಳಗೇ ಇರಿ.</string>
+    <string name="part_early">ರಾತ್ರಿ</string>
+    <string name="part_morning">ಬೆಳಿಗ್ಗೆ</string>
+    <string name="part_noon">ಮಧ್ಯಾಹ್ನ</string>
+    <string name="part_afternoon">ಸಂಜೆ</string>
+    <string name="part_evening">ಸಂಜೆ</string>
+    <string name="part_night">ರಾತ್ರಿ</string>
+    <string name="clock">%1$s %2$s</string>
 </resources>

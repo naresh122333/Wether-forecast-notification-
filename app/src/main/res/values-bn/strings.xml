@@ -183,4 +183,11 @@
     <string name="nothing_else">আপাতত আর কিছুর সম্ভাবনা নেই।</string>
     <string name="auto_refresh">অ্যাপ বন্ধ থাকলেও আবহাওয়া প্রায় প্রতি 30 মিনিটে নিজে থেকেই আপডেট হয়।</string>
     <string name="advice_storm">ঘরের ভিতরে থাকুন।</string>
+    <string name="part_early">রাত</string>
+    <string name="part_morning">সকাল</string>
+    <string name="part_noon">দুপুর</string>
+    <string name="part_afternoon">বিকেল</string>
+    <string name="part_evening">সন্ধ্যা</string>
+    <string name="part_night">রাত</string>
+    <string name="clock">%1$s %2$sটা</string>
 </resources>

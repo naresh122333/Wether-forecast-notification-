@@ -570,6 +570,8 @@ class PhoneTest {
             say("today", Messages.outlook(app, lang, p, Store(app).switchedOn(p), f, now, 1))
             say("week", Messages.outlook(app, lang, p, Store(app).switchedOn(p), f, now, 7))
             say("nothing", Messages.outlook(app, lang, p, emptyList(), f, now, 7))
+            Log.i(TAG, "Say ${lang.code} times: " + List(24) { Messages.clock(lang.wrap(app), now + it * 3600L, INDIA.toInt()) } +
+                Messages.clock(lang.wrap(app), now + 1800, INDIA.toInt()))
         }
         assertEquals(
             listOf(

@@ -74,6 +74,7 @@ class Speaker(private val context: Context) {
                     if (SystemClock.elapsedRealtime() >= deadline) return false
                     SystemClock.sleep(3000)
                 }
+                // A voice may stumble over the spaces that keep a time in one piece on the screen.
                 Gate.SPEAK, Gate.SPEAK_LOUD -> when (play(tts, (if (native) u.text else u.english).replace('\u00A0', ' '), gate == Gate.SPEAK_LOUD)) {
                     Played.DONE -> return true
                     Played.CALL_STARTED -> Unit // go round again and wait for it to end
