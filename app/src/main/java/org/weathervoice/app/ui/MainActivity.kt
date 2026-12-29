@@ -4,6 +4,7 @@ import android.app.AlertDialog
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.view.View
 import android.widget.LinearLayout
 import org.weathervoice.app.R
 import org.weathervoice.app.alerts.Checker
@@ -38,7 +39,7 @@ class MainActivity : BaseActivity() {
         background({ Setup.voiceInstalled(this, store.language) }) { installed ->
             if (voiceMissing == installed) {
                 voiceMissing = !installed
-                draw()
+                redrawSoon()
             }
         }
     }
@@ -60,7 +61,7 @@ class MainActivity : BaseActivity() {
 
     private fun draw() = screen(getString(R.string.app_name), back = false) {
         val places = store.places()
-        if (refreshing) wide(waiting(), top = 0)
+        wide(waiting().apply { if (!refreshing) visibility = View.INVISIBLE }, top = 0) // always there, so that nothing moves
         if (places.isEmpty()) {
             card {
                 addView(label(getString(R.string.empty_title), 20f, bold = true))
@@ -165,7 +166,7 @@ class MainActivity : BaseActivity() {
             refreshing = false
             Scheduler.scheduleNext(this) // the new forecast may bring a danger or an own alert before the next check
             if (failed > 0 && force) toast(R.string.network_error)
-            draw()
+            redrawSoon()
             // A place added while this was running.
             refresh(force = false, except = except + stale.map { it.id })
         }

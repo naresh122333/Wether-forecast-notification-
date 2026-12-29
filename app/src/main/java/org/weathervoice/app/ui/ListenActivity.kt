@@ -19,7 +19,7 @@ class ListenActivity : BaseActivity() {
 
     override fun onResume() {
         super.onResume()
-        stopWatchingSpeaker = Speaker.watch { runOnUiThread { if (!isDestroyed) draw() } }
+        stopWatchingSpeaker = Speaker.watch { runOnUiThread { if (!isDestroyed) redrawSoon() } }
         draw()
         refresh()
     }

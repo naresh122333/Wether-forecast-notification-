@@ -137,6 +137,16 @@ class PhoneTest {
     /** Dialog buttons are in capitals on some versions. */
     private fun tap(text: String) = click(By.text(Pattern.compile(Pattern.quote(text), Pattern.CASE_INSENSITIVE)), text)
 
+    /** As a person does: again if nothing has happened, because the app ignores a tap while things are moving. */
+    private fun tapFor(text: String, result: BySelector, name: String) {
+        repeat(4) {
+            tap(text)
+            if (device.wait(Until.findObject(result), 6_000) != null) return
+        }
+        picture("failed-${test.methodName}")
+        throw AssertionError("Tapping $text did not lead to: $name")
+    }
+
     /** Answers one of Android's permission questions, which ignore taps at first to prevent accidents. */
     private fun answer(text: String) {
         val button = By.text(text)
@@ -225,8 +235,7 @@ class PhoneTest {
         find(todaysWeather, "today's weather")
         picture("home-real")
 
-        tap("Hyderabad")
-        find(By.text("Daily forecast"), "the place's settings")
+        tapFor("Hyderabad", By.text("Daily forecast"), "the place's settings")
         tap("Add a time")
         click(By.desc("9"), "nine on the clock")
         picture("clock")
@@ -290,7 +299,8 @@ class PhoneTest {
         assertEquals(setOf(key, "HOT:p"), notifications.activeNotifications.mapNotNull { it.tag }.filter { it.endsWith(":p") }.toSet())
         assertEquals("not yet again", 0, Checker.run(app, 0).speech.size)
         device.openNotification()
-        Thread.sleep(1500)
+        find(By.textStartsWith("High risk. Guntur, "), "the warning among the notifications")
+        find(By.text(Pattern.compile("(?i)stop reminders")), "its button")
         picture("notification-risk")
         device.pressBack()
 
@@ -326,10 +336,9 @@ class PhoneTest {
         store.add(Place("p", "Guntur", 16.3, 80.4, rules = silentRules))
         assertNotNull(Weather.refresh(store, store.place("p")!!))
         open(MainActivity::class.java)
-        tap("High risk")
-        find(By.textStartsWith("Dangerous weather"), "the explanation")
+        tapFor("High risk", By.textStartsWith("Dangerous weather"), "the explanation")
         picture("risk")
-        tap("Extreme heat")
+        tapFor("Extreme heat", By.text("Remind me"), "the danger")
         click(By.desc("Less: Temperature (°C) · At least"), "minus button")
         find(By.text("44"), "the new trigger value")
         tap("Every 30 minutes")
@@ -341,7 +350,7 @@ class PhoneTest {
         assertEquals(30, heat.everyMinutes)
 
         scrollTo("Add a danger")
-        tap("Add a danger")
+        tapFor("Add a danger", By.text("Add a condition"), "a new danger")
         tap("Add a condition")
         tap("Humidity (%)")
         find(By.textStartsWith("Next in the forecast: "), "when it is expected")
@@ -357,8 +366,9 @@ class PhoneTest {
         find(By.textStartsWith("High risk. Guntur, "), "the danger on the home screen")
         notifications.cancelAll()
         picture("home-risk")
-        tap("Stop reminders")
-        assertTrue("the card is gone", device.wait(Until.gone(By.textStartsWith("High risk. Guntur, ")), 5000))
+        val card = By.textStartsWith("High risk. Guntur, ")
+        repeat(3) { if (device.hasObject(card)) { tap("Stop reminders"); device.wait(Until.gone(card), 5000) } }
+        assertFalse("the card is gone", device.hasObject(card))
         assertTrue(store.risk(Dangers.STORM, "p")!!.stopped)
     }
 
@@ -370,7 +380,7 @@ class PhoneTest {
         store.add(Place("p", "Guntur", 16.3, 80.4))
         assertNotNull(Weather.refresh(store, store.place("p")!!))
         open(MainActivity::class.java)
-        tap("Listen to the coming weather")
+        tapFor("Listen to the coming weather", By.text("Next 7 days"), "the choice of days")
         tap("Today")
         waitFor("reading begins") { Speaker.isSpeaking }
         find(By.text("Stop"), "stop button")
@@ -467,8 +477,7 @@ class PhoneTest {
         store.add(Place("p", "Guntur", 16.3, 80.4, rules = silentRules))
         store.add(Place("q", "Home village", 17.1, 81.2, rules = silentRules))
         open(MainActivity::class.java)
-        tap("My alerts")
-        find(By.textStartsWith("Choose exactly the weather"), "the explanation")
+        tapFor("My alerts", By.textStartsWith("Choose exactly the weather"), "the explanation")
         tap("New alert")
         tap("Add a condition")
         tap("Type of weather")
@@ -507,9 +516,7 @@ class PhoneTest {
         assertTrue(said.text, said.text.endsWith(": thunderstorms, temperature up to 43 degrees."))
         assertEquals("nothing is repeated", 0, Checker.run(app, 0).speech.size)
 
-        Thread.sleep(1000) // the list draws the new weather, and a tap in that moment is lost
-        tap("Take the clothes in")
-        find(By.text("Which weather"), "the alert")
+        tapFor("Take the clothes in", By.text("Which weather"), "the alert")
         scrollTo("Delete this alert")
         tap("Delete this alert")
         tap("OK")

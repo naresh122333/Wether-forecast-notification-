@@ -8,10 +8,12 @@ import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
 import android.os.Build
+import android.os.SystemClock
 import android.text.Editable
 import android.text.InputType
 import android.text.TextWatcher
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowInsets
@@ -44,7 +46,10 @@ abstract class BaseActivity : Activity() {
     protected val store by lazy { Store(this) }
     private lateinit var shownLanguage: Lang
     private var stopWatching = {}
-    private val redraw = Runnable { onNewWeather() }
+    private var touching = false
+    private var ignoring = false
+    private var movedAt = 0L
+    private val redraw = Runnable { if (touching) redrawSoon() else redrawNow() }
 
     override fun attachBaseContext(base: Context) {
         shownLanguage = Store(base).language
@@ -54,8 +59,7 @@ abstract class BaseActivity : Activity() {
     override fun onResume() {
         super.onResume()
         // Before a screen first draws itself, so that it misses nothing: a check may bring weather at any moment.
-        // A check changes several things in a row, for which one drawing will do.
-        stopWatching = store.watch { window.decorView.run { removeCallbacks(redraw); postDelayed(redraw, 150) } }
+        stopWatching = store.watch(::redrawSoon)
         if (store.language != shownLanguage) recreate()
     }
 
@@ -67,6 +71,27 @@ abstract class BaseActivity : Activity() {
 
     /** Weather or reminders have changed while the screen is open. */
     protected open fun onNewWeather() = Unit
+
+    /** One drawing for several changes in a row, and none under the user's finger, which would lose the tap. */
+    protected fun redrawSoon() {
+        window.decorView.removeCallbacks(redraw)
+        window.decorView.postDelayed(redraw, 150)
+    }
+
+    private fun redrawNow() {
+        fun height() = findViewById<ViewGroup>(R.id.scroll)?.getChildAt(0)?.height
+        val before = height()
+        movedAt = SystemClock.uptimeMillis()
+        onNewWeather()
+        window.decorView.post { if (height() == before) movedAt = 0 } // laid out again, and all is where it was
+    }
+
+    /** A tap meant for what was there a moment ago must not hit what has just moved there, such as "Stop reminders". */
+    override fun dispatchTouchEvent(e: MotionEvent): Boolean {
+        if (e.actionMasked == MotionEvent.ACTION_DOWN) ignoring = e.eventTime - movedAt < 600
+        touching = e.actionMasked != MotionEvent.ACTION_UP && e.actionMasked != MotionEvent.ACTION_CANCEL
+        return ignoring || super.dispatchTouchEvent(e)
+    }
 
     /** Replaces the whole screen, keeping the scroll position when the same screen is redrawn. */
     protected fun screen(title: String, back: Boolean, fill: LinearLayout.() -> Unit) {
