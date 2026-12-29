@@ -13,10 +13,10 @@ object OpenMeteo {
     fun forecastUrl(lat: Double, lon: Double) = "https://api.open-meteo.com/v1/forecast?${at(lat, lon)}" +
         "&hourly=temperature_2m,relative_humidity_2m,precipitation_probability,precipitation,weather_code,wind_gusts_10m,uv_index" +
         "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max" +
-        "&timezone=auto&timeformat=unixtime&forecast_days=3"
+        "&timezone=auto&timeformat=unixtime&forecast_days=7"
 
     fun airUrl(lat: Double, lon: Double) = "https://air-quality-api.open-meteo.com/v1/air-quality?${at(lat, lon)}" +
-        "&hourly=us_aqi&timezone=auto&timeformat=unixtime&forecast_days=2"
+        "&hourly=us_aqi&timezone=auto&timeformat=unixtime&forecast_days=7"
 
     /** Names come back in [language] where the service knows them, otherwise in English. */
     fun searchUrl(query: String, language: String) = "https://geocoding-api.open-meteo.com/v1/search?count=10&format=json" +

@@ -13,6 +13,7 @@ import org.weathervoice.app.core.Gate
 import org.weathervoice.app.core.SpeechGate
 import org.weathervoice.app.data.Lang
 import org.weathervoice.app.data.Store
+import java.util.concurrent.CopyOnWriteArraySet
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
@@ -26,6 +27,7 @@ class Speaker(private val context: Context) {
     /** Whether the chosen language can be spoken, as far as is known. */
     private var native = true
     private var count = 0
+    @Volatile private var answering = false
 
     fun cancel() = cancelled.set(true)
 
@@ -37,7 +39,16 @@ class Speaker(private val context: Context) {
     fun speak(texts: List<Utterance>, asked: Boolean, holdMs: Long): Int {
         if (texts.isEmpty() || (!asked && !store.readAloud)) return 0
         val deadline = SystemClock.elapsedRealtime() + holdMs
-        val opened = Voices.open(context, store.language) ?: return 0
+        answering = asked
+        setCurrent(this)
+        try {
+            return speak(Voices.open(context, store.language) ?: return 0, texts, asked, deadline)
+        } finally {
+            setCurrent(null)
+        }
+    }
+
+    private fun speak(opened: Voices.Opened, texts: List<Utterance>, asked: Boolean, deadline: Long): Int {
         val tts = opened.tts
         try {
             native = opened.fit != Voices.Fit.NONE
@@ -134,5 +145,28 @@ class Speaker(private val context: Context) {
         }
     }
 
-    private companion object { const val TAG = "Speaker" }
+    companion object {
+        private const val TAG = "Speaker"
+        @Volatile private var current: Speaker? = null
+        private val watchers = CopyOnWriteArraySet<() -> Unit>()
+
+        val isSpeaking get() = current != null
+
+        /** Ends what is being read now. */
+        fun stop() { current?.cancel() }
+
+        /** Ends it only if the user had asked for it, so not a warning. */
+        fun stopAnswer() { current?.let { if (it.answering) it.cancel() } }
+
+        /** Calls [changed] on some thread when reading begins or ends, until the returned function is called. */
+        fun watch(changed: () -> Unit): () -> Unit {
+            watchers += changed
+            return { watchers -= changed }
+        }
+
+        private fun setCurrent(s: Speaker?) {
+            current = s
+            watchers.forEach { it() }
+        }
+    }
 }

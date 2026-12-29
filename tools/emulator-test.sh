@@ -2,7 +2,10 @@
 # Tests the app on a running emulator: first inside the app (PhoneTest), then the part that
 # matters most and can only be seen from outside: alerts being spoken while the app is closed.
 # Every scenario runs even if an earlier one failed; the summary at the end lists the failures.
+# With "open" or "closed" it runs only that half, so that two emulators can share the work.
 set -euo pipefail
+
+PART=${1:-all}
 
 PKG=org.weathervoice.app.debug
 RUN="$PKG.test/androidx.test.runner.AndroidJUnitRunner"
@@ -132,11 +135,13 @@ expect_speech() { # seconds, kind of sound if it matters
 setup_steps() { notifications revoke; exact_alarms deny; battery_limits on; in_app setupButtonsLeadToTheRightPlace; }
 
 inside() {
-  in_app addingAPlaceByHand homeShowsWhatABackgroundCheckBrings myAlertByHand ownAlertSentences screens alertsOnceInTheChosenLanguage realServiceAnswers searchInEveryLanguage \
-    currentLocation quietRules
+  in_app addingAPlaceByHand homeShowsWhatABackgroundCheckBrings myAlertByHand highRiskByHand listenToTheComingWeather \
+    dangerIsRepeatedUntilItIsCalledOff alertsOnceInTheChosenLanguage ownAlertSentences riskAndOutlookSentences screens \
+    realServiceAnswers searchInEveryLanguage currentLocation quietRules
 }
 
 voices() { in_app everyLanguageIsSpoken; }
+one_voice() { in_app voiceIsReady; }
 
 location_steps() {
   adb shell pm revoke $PKG android.permission.ACCESS_BACKGROUND_LOCATION
@@ -238,7 +243,7 @@ save_results() { # once, before the restart wipes the log
 }
 trap save_results EXIT
 
-echo "Android API $API"
+echo "Android API $API, part: $PART"
 adb install -r -g app/build/outputs/apk/debug/app-debug.apk
 adb install -r -g app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
 adb logcat -G 8M; adb logcat -c
@@ -257,22 +262,32 @@ for _ in $(seq 1 48); do
 done
 echo "Load: $(adb shell uptime)"
 
-scenario "every language is spoken" voices
-scenario "everything inside the app" inside
-scenario "the setup buttons work" setup_steps
-notifications grant
-[ "$API" -lt 31 ] || scenario "current location can be switched on by hand" location_steps
-scenario "daily forecast is spoken on time with the app closed, in deep sleep, without a connection" spoken_on_time seedDaily daily:daily
-scenario "own alert is spoken when its weather starts, with the app closed, in deep sleep, without a connection" spoken_on_time seedMyStart mine:mine
-scenario "own important alert is spoken in quiet hours on a silent phone, with the app closed" important_on_silent
-scenario "warning is spoken with the app closed, in deep sleep, without battery limits" warning_asleep
-scenario "warning is spoken with the app closed, in deep sleep, without a connection" warning_offline
-scenario "warning is spoken with the app closed, with battery limits but exact alarms allowed" warning_by_alarm
-scenario "warning is spoken with the app closed and neither permission" warning_without_permissions
-scenario "quiet while the phone rings, spoken after the call" incoming_call
-save_results
-scenario "alarm and regular check are back after a restart, without opening the app" restart
+closed_part() { # what the app does while it is closed
+  scenario "the voice is ready" one_voice
+  scenario "daily forecast is spoken on time with the app closed, in deep sleep, without a connection" spoken_on_time seedDaily daily:daily
+  scenario "own alert is spoken when its weather starts, with the app closed, in deep sleep, without a connection" spoken_on_time seedMyStart mine:mine
+  scenario "reminder of a danger is spoken when it starts, with the app closed, in deep sleep, without a connection" spoken_on_time seedRisk risk:danger-heat
+  scenario "own important alert is spoken in quiet hours on a silent phone, with the app closed" important_on_silent
+  scenario "warning is spoken with the app closed, in deep sleep, without battery limits" warning_asleep
+  scenario "warning is spoken with the app closed, in deep sleep, without a connection" warning_offline
+  scenario "warning is spoken with the app closed, with battery limits but exact alarms allowed" warning_by_alarm
+  scenario "warning is spoken with the app closed and neither permission" warning_without_permissions
+}
+
+open_part() { # the screens, and what needs a call or a restart
+  scenario "every language is spoken" voices
+  scenario "everything inside the app" inside
+  scenario "the setup buttons work" setup_steps
+  notifications grant
+  [ "$API" -lt 31 ] || scenario "current location can be switched on by hand" location_steps
+  scenario "quiet while the phone rings, spoken after the call" incoming_call
+  save_results
+  scenario "alarm and regular check are back after a restart, without opening the app" restart
+}
+
+[ "$PART" = open ] || closed_part
+[ "$PART" = closed ] || open_part
 
 echo
 if [ ${#FAILED[@]} -gt 0 ]; then printf 'FAILED: %s\n' "${FAILED[@]}"; exit 1; fi
-echo "ALL PASSED on API $API"
+echo "ALL PASSED on API $API, part: $PART"

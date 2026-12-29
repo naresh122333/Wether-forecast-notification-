@@ -6,6 +6,7 @@ import org.weathervoice.app.R
 import org.weathervoice.app.core.Alert
 import org.weathervoice.app.core.AlertType
 import org.weathervoice.app.core.Condition
+import org.weathervoice.app.core.Dangers
 import org.weathervoice.app.core.Due
 import org.weathervoice.app.core.Event
 import org.weathervoice.app.core.Forecast
@@ -13,12 +14,20 @@ import org.weathervoice.app.core.Hour
 import org.weathervoice.app.core.Measure
 import org.weathervoice.app.core.Moment
 import org.weathervoice.app.core.MyAlert
+import org.weathervoice.app.core.Outlook
+import org.weathervoice.app.core.OutlookDay
 import org.weathervoice.app.core.Place
+import org.weathervoice.app.core.RiskStep
+import org.weathervoice.app.core.RiskWord
 import org.weathervoice.app.core.Sky
 import org.weathervoice.app.data.Lang
 import java.time.Instant
+import java.time.LocalDate
+import java.time.OffsetDateTime
 import java.time.ZoneOffset
+import java.time.chrono.IsoChronology
 import java.time.format.DateTimeFormatter
+import java.time.format.DateTimeFormatterBuilder
 import java.time.format.FormatStyle
 import kotlin.math.roundToInt
 
@@ -60,6 +69,18 @@ object Messages {
         AlertType.WIND -> R.string.wind
         AlertType.UV -> R.string.uv
         AlertType.AQI -> R.string.air
+    }
+
+    /** What the user's own alerts and dangers are called. */
+    fun title(a: MyAlert) = when (a.id) {
+        Dangers.STORM -> R.string.danger_storm
+        Dangers.RAIN -> R.string.danger_rain
+        Dangers.HEAT -> R.string.danger_heat
+        Dangers.COLD -> R.string.danger_cold
+        Dangers.WIND -> R.string.danger_wind
+        Dangers.SUN -> R.string.danger_sun
+        Dangers.AIR -> R.string.danger_air
+        else -> if (a.highRisk) R.string.high_risk else R.string.my_alert
     }
 
     private inline fun both(context: Context, lang: Lang, severe: Boolean, build: (Context) -> String) =
@@ -126,34 +147,75 @@ object Messages {
 
     /** One of the user's own alerts: their message, then the weather that set it off. */
     fun mine(context: Context, lang: Lang, p: Place, a: MyAlert, d: Due, offsetSeconds: Int, nowSec: Long): Utterance {
-        // What counts is the next half day: a dry spell may last beyond the forecast.
-        val from = maxOf(nowSec, d.event.start)
-        val hours = d.event.hours.filter { it.time + 3600 > from && it.time < from + 12 * 3600 }.ifEmpty { d.event.hours }
         val said = both(context, lang, false) { c ->
-            val what = a.conditions.filter { x -> hours.any(x::holds) }.joinToString(", ") { describe(c, it, hours) }
-            val weather = when (d.moment) {
+            val what = ahead(c, a, d.event, nowSec)
+            own(a) + when (d.moment) {
                 Moment.BEFORE -> c.getString(R.string.say_before, name(c, p), inHours(c, d.event.start - nowSec), what)
                 Moment.START -> c.getString(R.string.say_now, name(c, p), what)
                 Moment.END -> c.getString(R.string.say_end, name(c, p), what)
                 Moment.EVENING -> c.getString(R.string.say_evening, name(c, p), clock(c, d.event.start, offsetSeconds), what)
             }
-            val own = a.message.trim().let { if (it.isNotEmpty() && it.last().isLetterOrDigit()) "$it." else it }
-            "$own $weather".trim()
         }
         return said.copy(always = a.important)
     }
 
+    /** A danger: ahead, under way, put off, called off or over. Only the first warning disregards the quiet rules. */
+    fun risk(context: Context, lang: Lang, p: Place, a: MyAlert, step: RiskStep, offsetSeconds: Int, nowSec: Long): Utterance {
+        val said = both(context, lang, false) { c ->
+            val e = step.event
+            when {
+                step.word == RiskWord.GONE -> c.getString(R.string.say_gone, name(c, p), inGeneral(c, a))
+                step.word == RiskWord.OVER || e == null -> c.getString(R.string.say_over, name(c, p), inGeneral(c, a))
+                step.word == RiskWord.LATER ->
+                    c.getString(R.string.say_later, name(c, p), dayAndClock(c, e.start, offsetSeconds, nowSec), inGeneral(c, a))
+                else -> {
+                    val what = ahead(c, a, e, nowSec)
+                    val until = if (e.open) "" else " " + c.getString(R.string.say_lasts, dayAndClock(c, e.end, offsetSeconds, nowSec))
+                    val weather = if (e.start > nowSec) c.getString(R.string.say_before, name(c, p), inHours(c, e.start - nowSec), what)
+                        else c.getString(R.string.say_now, name(c, p), what) + until
+                    val advice = if (a.id == Dangers.STORM) " " + c.getString(R.string.advice_storm) else ""
+                    c.getString(R.string.say_risk, own(a) + weather + advice)
+                }
+            }
+        }
+        return said.copy(always = step.word == RiskWord.FIRST)
+    }
+
+    /** The user's own words, with a pause before the weather. */
+    private fun own(a: MyAlert): String {
+        val m = a.message.trim()
+        return if (m.isEmpty()) "" else if (m.last() in ".!?।…") "$m " else "$m. "
+    }
+
     /** What the alert sounds like, with weather that just sets it off. */
     fun example(context: Context, lang: Lang, p: Place, a: MyAlert, nowSec: Long): Utterance {
+        val hour = typical(a, nowSec + maxOf(a.hoursBefore, 1) * 3600L)
+        val event = Event(hour.time, hour.time + 3600, listOf(hour), false)
+        return if (a.highRisk) risk(context, lang, p, a, RiskStep(RiskWord.FIRST, event, null), 0, nowSec)
+            else mine(context, lang, p, a, Due(Moment.BEFORE, event), 0, nowSec)
+    }
+
+    private fun typical(a: MyAlert, time: Long): Hour {
         fun value(m: Measure) = a.conditions.firstOrNull { it.measure == m }?.value?.toDouble() ?: Double.NaN
-        val start = nowSec + maxOf(a.hoursBefore, 1) * 3600L
-        val hour = Hour(
-            start, value(Measure.TEMPERATURE), value(Measure.RAIN_CHANCE), value(Measure.RAIN_AMOUNT),
+        return Hour(
+            time, value(Measure.TEMPERATURE), value(Measure.RAIN_CHANCE), value(Measure.RAIN_AMOUNT),
             a.conditions.firstNotNullOfOrNull { it.skies.firstOrNull() }?.code ?: -1,
             value(Measure.GUST), value(Measure.UV), value(Measure.AIR), value(Measure.HUMIDITY),
         )
-        return mine(context, lang, p, a, Due(Moment.BEFORE, Event(start, start + 3600, listOf(hour), false)), 0, nowSec)
     }
+
+    /** The danger without the figures of the day, for when it is not in the forecast any more. */
+    private fun inGeneral(c: Context, a: MyAlert) =
+        if (Dangers.isReadyMade(a.id)) c.getString(title(a)) else describe(c, a, listOf(typical(a, 0)))
+
+    /** What counts is the next half day: a dry spell may last beyond the forecast. */
+    private fun ahead(c: Context, a: MyAlert, e: Event, nowSec: Long): String {
+        val from = maxOf(nowSec, e.start)
+        return describe(c, a, e.hours.filter { it.time + 3600 > from && it.time < from + 12 * 3600 }.ifEmpty { e.hours })
+    }
+
+    private fun describe(c: Context, a: MyAlert, hours: List<Hour>) =
+        a.conditions.filter { x -> hours.any(x::holds) }.joinToString(", ") { describe(c, it, hours) }
 
     private fun describe(c: Context, x: Condition, hours: List<Hour>): String {
         val values = hours.filter(x::holds).map(x.measure::of)
@@ -171,8 +233,71 @@ object Messages {
         return c.getString(if (x.above) high else low, value)
     }
 
-    /** A time at the place, written as the language of [c] does. */
-    fun clock(c: Context, time: Long, offsetSeconds: Int): String =
-        Instant.ofEpochSecond(time).atOffset(ZoneOffset.ofTotalSeconds(offsetSeconds)).toLocalTime()
-            .format(DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withLocale(c.resources.configuration.locales[0]))
+    // --- the outlook
+
+    /** One alert's weather on one day. */
+    data class Line(val text: String, val risk: Boolean)
+
+    /** In order of time. What a danger says need not be said again by another alert. */
+    fun lines(c: Context, day: OutlookDay, offsetSeconds: Int): List<Line> {
+        val all = day.spans.map { s ->
+            val what = describe(c, s.alert, s.hours).replaceFirstChar { it.uppercase() }
+            val from = s.from?.let { clock(c, it, offsetSeconds) }
+            val to = s.to?.let { clock(c, it, offsetSeconds) }
+            val text = when {
+                from != null && to != null -> c.getString(R.string.span_times, what, from, to)
+                from != null -> c.getString(R.string.span_from, what, from)
+                to != null -> c.getString(R.string.span_until, what, to)
+                else -> c.getString(R.string.span_all_day, what)
+            }
+            Line(text, s.alert.highRisk)
+        }.distinct()
+        return all.filter { it.risk || it.copy(risk = true) !in all }
+    }
+
+    fun dayName(c: Context, epochDay: Long, today: Long): String = when (epochDay) {
+        today -> c.getString(R.string.today)
+        today + 1 -> c.getString(R.string.tomorrow)
+        else -> LocalDate.ofEpochDay(epochDay).format(DateTimeFormatter.ofPattern("EEEE", locale(c)))
+    }
+
+    /** The weather in [alerts] that is coming at one place: a text for each day, so that none is too long to be read. */
+    fun outlook(context: Context, lang: Lang, p: Place, alerts: List<MyAlert>, f: Forecast, nowSec: Long, days: Int): List<Utterance> {
+        val all = Outlook.days(alerts, f, nowSec, days)
+        val eventful = all.filter { it.spans.isNotEmpty() }
+        if (eventful.isEmpty()) return listOf(both(context, lang, false) { c ->
+            "${name(c, p)}, ${c.getString(if (days == 1) R.string.today else R.string.week)}: ${c.getString(R.string.nothing_expected)}"
+        })
+        val texts = eventful.mapIndexed { i, day ->
+            both(context, lang, false) { c ->
+                val place = if (i == 0) "${name(c, p)}, " else ""
+                val lines = lines(c, day, f.offsetSeconds).joinToString(" ") { if (it.risk) "${c.getString(R.string.high_risk)}: ${it.text}" else it.text }
+                "$place${dayName(c, day.epochDay, f.localEpochDay(nowSec))}: $lines"
+            }
+        }
+        return if (eventful.size == all.size) texts else texts + both(context, lang, false) { it.getString(R.string.nothing_else) }
+    }
+
+    // --- times at the place, written as the language of the context does
+
+    private fun locale(c: Context) = c.resources.configuration.locales[0]
+
+    private fun at(time: Long, offsetSeconds: Int): OffsetDateTime =
+        Instant.ofEpochSecond(time).atOffset(ZoneOffset.ofTotalSeconds(offsetSeconds))
+
+    /** "4 PM" rather than "4:00 PM", because it is mostly heard. */
+    fun clock(c: Context, time: Long, offsetSeconds: Int): String {
+        val t = at(time, offsetSeconds)
+        val short = DateTimeFormatterBuilder.getLocalizedDateTimePattern(null, FormatStyle.SHORT, IsoChronology.INSTANCE, locale(c))
+        val pattern = if (t.minute == 0 && 'a' in short) short.replace(Regex("\\W?mm"), "").replace("hh", "h") else short
+        return t.format(DateTimeFormatter.ofPattern(pattern, locale(c))).replace('\u202F', ' ') // an unusual space to a voice
+    }
+
+    /** With the day of the week, unless it is today. */
+    fun dayAndClock(c: Context, time: Long, offsetSeconds: Int, nowSec: Long): String {
+        val t = at(time, offsetSeconds)
+        val clock = clock(c, time, offsetSeconds)
+        return if (t.toLocalDate() == at(nowSec, offsetSeconds).toLocalDate()) clock
+            else "${t.format(DateTimeFormatter.ofPattern("EEEE", locale(c)))} $clock"
+    }
 }

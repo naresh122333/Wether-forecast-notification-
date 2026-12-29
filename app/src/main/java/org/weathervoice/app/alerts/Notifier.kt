@@ -14,7 +14,7 @@ import org.weathervoice.app.ui.MainActivity
 import java.time.LocalTime
 
 object Notifier {
-    enum class Kind { DAILY, ALERT, SEVERE, MINE }
+    enum class Kind { DAILY, ALERT, SEVERE, MINE, RISK }
 
     const val SERVICE_ID = 1
     private const val ALERT_ID = 2
@@ -32,6 +32,7 @@ object Notifier {
         fun channel(id: String, name: Int, importance: Int) = NotificationChannel(id, c.getString(name), importance)
         manager(context).createNotificationChannels(
             listOf(
+                channel("risk", R.string.high_risk, NotificationManager.IMPORTANCE_HIGH),
                 channel("severe", R.string.ch_severe, NotificationManager.IMPORTANCE_HIGH),
                 channel("alerts", R.string.ch_alerts, NotificationManager.IMPORTANCE_HIGH),
                 channel("mine", R.string.my_alerts, NotificationManager.IMPORTANCE_HIGH),
@@ -42,8 +43,11 @@ object Notifier {
         )
     }
 
-    /** The text already names the place, so the title says what it is about. */
-    fun show(context: Context, tag: String, kind: Kind, title: Int, said: Utterance) {
+    /**
+     * The text already names the place, so the title says what it is about. A second one with the same [tag]
+     * replaces the first. [reminds] adds a button that ends the reminders, for which the tag is their key.
+     */
+    fun show(context: Context, tag: String, kind: Kind, title: Int, said: Utterance, reminds: Boolean = false) {
         createChannels(context)
         val store = Store(context)
         val c = store.language.wrap(context)
@@ -53,10 +57,11 @@ object Notifier {
             kind == Kind.SEVERE -> "severe"
             kind == Kind.ALERT -> "alerts"
             kind == Kind.MINE -> "mine"
+            kind == Kind.RISK -> "risk"
             else -> "daily"
         }
-        val listen = Intent(context, VoiceService::class.java).setAction(VoiceService.SPEAK_NOW)
-            .setData(Uri.fromParts("alert", tag, null)) // makes each notification's button its own
+        val address = Uri.fromParts("alert", tag, null) // makes each notification's buttons its own
+        val listen = Intent(context, VoiceService::class.java).setAction(VoiceService.SPEAK_NOW).setData(address)
             .putExtra(VoiceService.TEXTS, Utterance.encode(listOf(said)))
         val listenIntent = PendingIntent.getForegroundService(context, 0, listen, FLAGS)
         val n = Notification.Builder(context, channel)
@@ -70,8 +75,16 @@ object Notifier {
             .setAutoCancel(true)
             .setContentIntent(openApp(context))
             .addAction(Notification.Action.Builder(null, c.getString(R.string.action_listen), listenIntent).build())
-            .build()
-        manager(context).notify(tag, ALERT_ID, n) // a no-op without the notification permission
+        if (reminds) {
+            val stop = PendingIntent.getBroadcast(context, 0, Intent(context, StopReceiver::class.java).setData(address), FLAGS)
+            n.addAction(Notification.Action.Builder(null, c.getString(R.string.stop_reminders), stop).build())
+        }
+        manager(context).notify(tag, ALERT_ID, n.build()) // a no-op without the notification permission
+    }
+
+    /** Takes down the notifications whose tag matches. */
+    fun clear(context: Context, matches: (String) -> Boolean) = manager(context).run {
+        activeNotifications.forEach { n -> n.tag?.let { if (matches(it)) cancel(it, n.id) } }
     }
 
     fun serviceNotification(context: Context): Notification {

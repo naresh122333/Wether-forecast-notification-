@@ -9,4 +9,5 @@
     <color name="line">#2B3B46</color>
     <color name="warn_bg">#3A2F16</color>
     <color name="danger">#FFB4AB</color>
+    <color name="danger_bg">#41201D</color>
 </resources>

@@ -26,9 +26,15 @@ import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
 import org.weathervoice.app.R
+import org.weathervoice.app.alerts.Checker
 import org.weathervoice.app.alerts.Messages
+import org.weathervoice.app.alerts.Notifier
+import org.weathervoice.app.alerts.Scheduler
+import org.weathervoice.app.core.MyAlert
+import org.weathervoice.app.core.MyAlertRules
 import org.weathervoice.app.data.Lang
 import org.weathervoice.app.data.Store
+import org.weathervoice.app.data.Weather
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
@@ -37,6 +43,7 @@ import java.time.format.FormatStyle
 abstract class BaseActivity : Activity() {
     protected val store by lazy { Store(this) }
     private lateinit var shownLanguage: Lang
+    private var stopWatching = {}
 
     override fun attachBaseContext(base: Context) {
         shownLanguage = Store(base).language
@@ -45,8 +52,18 @@ abstract class BaseActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        // Before a screen first draws itself, so that it misses nothing: a check may bring weather at any moment.
+        stopWatching = store.watch(::onNewWeather)
         if (store.language != shownLanguage) recreate()
     }
+
+    override fun onPause() {
+        stopWatching()
+        super.onPause()
+    }
+
+    /** Weather or reminders have changed while the screen is open. */
+    protected open fun onNewWeather() = Unit
 
     /** Replaces the whole screen, keeping the scroll position when the same screen is redrawn. */
     protected fun screen(title: String, back: Boolean, fill: LinearLayout.() -> Unit) {
@@ -135,6 +152,19 @@ abstract class BaseActivity : Activity() {
     protected fun LinearLayout.wide(v: View, top: Int = 12) =
         addView(v, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(top) })
 
+    /** Two buttons beside each other, or below each other if the text is enlarged. */
+    protected fun LinearLayout.pair(a: Button, b: Button, top: Int = 12) {
+        if (resources.configuration.fontScale > 1.15f) {
+            wide(a, top)
+            return wide(b)
+        }
+        for (x in listOf(a, b)) x.setPadding(dp(8), dp(10), dp(8), dp(10))
+        wide(row {
+            addView(a, LinearLayout.LayoutParams(0, MATCH, 1f))
+            addView(b, LinearLayout.LayoutParams(0, MATCH, 1f).apply { marginStart = dp(12) })
+        }, top)
+    }
+
     protected fun textButton(text: String, color: Int = R.color.accent, onClick: () -> Unit) =
         Button(this, null, android.R.attr.borderlessButtonStyle).apply {
             this.text = text
@@ -201,6 +231,25 @@ abstract class BaseActivity : Activity() {
             textSize = 18f
             contentDescription = "${getString(title)}: ${clock(minutes)}"
         })
+    }
+
+    /** Saves an alert, or deletes it if it has no condition. If it now means something else, its reminders start afresh. */
+    protected fun save(a: MyAlert) {
+        val new = if (a.conditions.isEmpty()) { store.removeAlert(a.id); true } else store.saveAlert(a)
+        if (new) Notifier.clear(this) { it.startsWith(Store.riskKey(a.id, "")) }
+        Scheduler.scheduleNext(this)
+    }
+
+    /** When the weather of an alert comes next, or null if none is in the forecast. */
+    protected fun next(a: MyAlert): String? {
+        val now = System.currentTimeMillis() / 1000
+        val (e, f, p) = store.places().filter { a.appliesTo(it.id) }.mapNotNull { p ->
+            val f = Weather.cached(store, p.id, Checker.USABLE_AGE_MS) ?: return@mapNotNull null
+            MyAlertRules.events(a, f, now).firstOrNull()?.let { Triple(it, f, p) }
+        }.minByOrNull { it.first.start } ?: return null
+        val from = "${Messages.dayName(this, f.localEpochDay(e.start), f.localEpochDay(now))} ${Messages.clock(this, e.start, f.offsetSeconds)}"
+        val to = if (e.open) "…" else Messages.dayAndClock(this, e.end, f.offsetSeconds, e.start)
+        return getString(R.string.next_match, "$from – $to, ${Messages.name(this, p)}")
     }
 
     protected fun confirm(question: String, yes: () -> Unit) {

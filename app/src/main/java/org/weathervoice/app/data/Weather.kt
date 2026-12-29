@@ -63,16 +63,15 @@ object Weather {
             Log.w(TAG, "No air quality this time", e)
             null
         }
-        val parsed = OpenMeteo.parseForecast(raw, air)
-        store.saveWeather(place.id, RawWeather(System.currentTimeMillis(), raw, air))
-        parsed
+        val w = RawWeather(System.currentTimeMillis(), raw, air)
+        w.parsed.also { store.saveWeather(place.id, w) } // in this order, so that nothing unreadable is stored
     } catch (e: Exception) { // offline, or an answer that is not the expected JSON
         Log.w(TAG, "Weather download failed", e)
         null
     }
 
     private fun needsAir(store: Store, place: Place) =
-        place.rules.aqi.on || store.alerts().any { it.on && it.appliesTo(place.id) && it.uses(Measure.AIR) }
+        store.switchedOn(place).any { it.uses(Measure.AIR) }
 
     /**
      * Forecasts that are at most [maxAgeMs] old, by place id. Downloads what is missing, all places at once.
@@ -90,7 +89,7 @@ object Weather {
     fun cached(store: Store, id: String, maxAgeMs: Long): Forecast? {
         val w = store.weather(id) ?: return null
         if (System.currentTimeMillis() - w.fetchedMs !in 0..maxAgeMs) return null
-        return OpenMeteo.parseForecast(w.forecast, w.air)
+        return w.parsed
     }
 
     /** Refreshes the phone's position first if this place follows the phone. */
