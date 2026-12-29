@@ -100,6 +100,12 @@ object Messages {
 
     fun alert(context: Context, lang: Lang, p: Place, a: Alert, nowSec: Long): Utterance {
         return both(context, lang, a.severe) { c ->
+            if (p.rules.shortRain && (a.type == AlertType.RAIN || a.type == AlertType.STORM)) {
+                val parts = mutableListOf<String>()
+                if (a.value.isFinite()) parts += c.getString(R.string.v_chance, num(a.value))
+                if (a.type == AlertType.STORM) parts += c.getString(R.string.danger_storm)
+                if (parts.isNotEmpty()) return@both parts.joinToString(". ")
+            }
             val start = inHours(c, a.time - nowSec)
             val text = when (a.type) {
                 AlertType.STORM -> R.string.msg_storm

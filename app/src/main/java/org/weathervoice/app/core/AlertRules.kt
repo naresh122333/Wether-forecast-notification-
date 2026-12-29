@@ -3,6 +3,10 @@ package org.weathervoice.app.core
 /** [value] is what is spoken: percent, degrees, km/h or index. [time] is when it starts, epoch seconds. */
 data class Alert(val type: AlertType, val value: Double, val time: Long, val severe: Boolean)
 
+/** A likely shower deserves a second alert without overriding quiet hours. */
+fun Alert.highChance(r: Rules) = type == AlertType.RAIN && value >= r.rainVoiceAt
+fun Alert.readAloud(r: Rules) = r.limit(type).aloud && (type != AlertType.RAIN || severe || highChance(r))
+
 object AlertRules {
     const val HEAVY_RAIN_MM = 20.0
     private const val SEVERE_GUST = 75.0
@@ -46,16 +50,16 @@ object AlertRules {
 
 /** What was already announced for one place, so the same weather is not repeated at every check. */
 class Ledger(private val sent: MutableMap<AlertType, Entry> = HashMap()) {
-    data class Entry(val at: Long, val severe: Boolean)
+    data class Entry(val at: Long, val severe: Boolean, val high: Boolean = false)
 
-    fun shouldSend(a: Alert, nowSec: Long): Boolean {
+    fun shouldSend(a: Alert, nowSec: Long, high: Boolean = false): Boolean {
         // Rain left over after an announced storm is not news.
         if (a.type == AlertType.RAIN && recent(AlertType.STORM, nowSec) != null) return false
         val last = recent(a.type, nowSec) ?: return true
-        return a.severe && !last.severe
+        return !last.severe && (a.severe || (high && !last.high))
     }
 
-    fun record(a: Alert, nowSec: Long) { sent[a.type] = Entry(nowSec, a.severe) }
+    fun record(a: Alert, nowSec: Long, high: Boolean = false) { sent[a.type] = Entry(nowSec, a.severe, high) }
 
     private fun recent(t: AlertType, nowSec: Long) = sent[t]?.takeIf { nowSec - it.at in 0 until hours(t) * 3600L }
 
@@ -64,7 +68,7 @@ class Ledger(private val sent: MutableMap<AlertType, Entry> = HashMap()) {
         else -> 12
     }
 
-    fun encode() = sent.entries.joinToString(";") { "${it.key},${it.value.at},${it.value.severe}" }
+    fun encode() = sent.entries.joinToString(";") { "${it.key},${it.value.at},${it.value.severe},${it.value.high}" }
 
     companion object {
         fun decode(s: String): Ledger {
@@ -72,7 +76,7 @@ class Ledger(private val sent: MutableMap<AlertType, Entry> = HashMap()) {
             for (part in s.split(';')) {
                 val p = part.split(',')
                 val type = AlertType.entries.firstOrNull { it.name == p[0] } ?: continue
-                if (p.size == 3) m[type] = Entry(p[1].toLongOrNull() ?: continue, p[2] == "true")
+                if (p.size in 3..4) m[type] = Entry(p[1].toLongOrNull() ?: continue, p[2] == "true", p.getOrNull(3) == "true")
             }
             return Ledger(m)
         }

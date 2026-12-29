@@ -1,0 +1,5 @@
+<resources>
+    <string name="voice_from" formatted="false">বৃষ্টির কণ্ঠ সতর্কতা (%)</string>
+    <string name="short_rain">শুধু শতাংশ ও বজ্রঝড়</string>
+    <string name="likely_rain">বৃষ্টির প্রবল সম্ভাবনা</string>
+</resources>

@@ -27,6 +27,8 @@ data class Rules(
     val wind: Limit = Limit(true, 50),
     val uv: Limit = Limit(false, 8),
     val aqi: Limit = Limit(false, 200),
+    val rainVoiceAt: Int = 1,
+    val shortRain: Boolean = false,
 ) {
     fun limit(t: AlertType) = when (t) {
         AlertType.STORM, AlertType.RAIN -> rain
@@ -42,6 +44,7 @@ data class Rules(
         .put("dailyTimes", JSONArray(dailyTimes))
         .put("dailyAloud", dailyAloud)
         .put("leadHours", leadHours)
+        .put("rainVoiceAt", rainVoiceAt).put("shortRain", shortRain)
         .put("rain", rain.toJson()).put("hot", hot.toJson()).put("cold", cold.toJson())
         .put("wind", wind.toJson()).put("uv", uv.toJson()).put("aqi", aqi.toJson())
 
@@ -54,6 +57,8 @@ data class Rules(
                 dailyTimes = times?.let { a -> List(a.length()) { a.getInt(it) } } ?: d.dailyTimes,
                 dailyAloud = o.optBoolean("dailyAloud", d.dailyAloud),
                 leadHours = o.optInt("leadHours", d.leadHours),
+                rainVoiceAt = o.optInt("rainVoiceAt", d.rainVoiceAt).coerceIn(1, 100),
+                shortRain = o.optBoolean("shortRain", false),
                 rain = Limit.from(o.optJSONObject("rain"), d.rain),
                 hot = Limit.from(o.optJSONObject("hot"), d.hot),
                 cold = Limit.from(o.optJSONObject("cold"), d.cold),
