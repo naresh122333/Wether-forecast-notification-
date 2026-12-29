@@ -5,7 +5,10 @@ import android.util.Log
 import org.weathervoice.app.R
 import org.weathervoice.app.core.AlertRules
 import org.weathervoice.app.core.DailySchedule
+import org.weathervoice.app.core.MyAlert
 import org.weathervoice.app.core.MyAlertRules
+import org.weathervoice.app.core.RiskRules
+import org.weathervoice.app.core.covers
 import org.weathervoice.app.data.Store
 import org.weathervoice.app.data.Weather
 import java.time.LocalTime
@@ -36,8 +39,10 @@ object Checker {
 
         val clock = LocalTime.now(zone)
         val mine = store.alerts().filter { it.on }
+        val dangers = store.dangers().filter { it.on }
         val places = store.places().map { Weather.locate(context, store, it) }.filter { it.hasPosition }
         val forecasts = Weather.upToDate(store, places, maxAgeMs)
+        val warnings = ArrayList<() -> Unit>() // shown last, because Android puts the newest on top
         for (place in places) {
             val rules = place.rules
             val dailyDue = rules.dailyOn && DailySchedule.isDue(rules.dailyTimes, store.lastDaily(place.id, nowMs), nowMs, zone)
@@ -50,32 +55,51 @@ object Checker {
             if (dailyDue) {
                 Messages.daily(context, lang, place, forecast, nowSec)?.let {
                     Notifier.show(context, "daily:${place.id}", Notifier.Kind.DAILY, R.string.daily_forecast, it)
-                    speech += it
+                    if (rules.dailyAloud) speech += it
                 }
             }
             store.setLastDaily(place.id, nowMs)
 
-            val ledger = store.ledger(place.id)
-            for (alert in AlertRules.evaluate(forecast, rules, nowSec)) {
-                if (!ledger.shouldSend(alert, nowSec)) continue
-                val said = Messages.alert(context, lang, place, alert, nowSec)
-                val kind = if (alert.severe) Notifier.Kind.SEVERE else Notifier.Kind.ALERT
-                Notifier.show(context, "${alert.type}:${place.id}", kind, Messages.title(alert.type), said)
-                speech += said
-                ledger.record(alert, nowSec)
+            // Dangers that are going on and own alerts of this very check, which built-in alerts would only repeat.
+            val told = ArrayList<MyAlert>()
+            for (danger in dangers) {
+                if (!danger.appliesTo(place.id)) continue
+                val step = store.stepRisk(danger.id, place.id) { RiskRules.step(danger, forecast, it, nowSec) }
+                val ahead = step.state != null
+                if (ahead) told += danger
+                if (step.word == null) continue
+                val said = Messages.risk(context, lang, place, danger, step, forecast.offsetSeconds, nowSec)
+                val key = Store.riskKey(danger.id, place.id)
+                warnings += { Notifier.show(context, key, Notifier.Kind.RISK, Messages.title(danger), said, reminds = ahead) }
+                if (danger.aloud) speech += said
             }
-            store.saveLedger(place.id, ledger)
 
             for (alert in mine) {
                 if (!alert.appliesTo(place.id)) continue
-                val told = store.told(alert.id, place.id)
-                val due = MyAlertRules.due(alert, forecast, told, nowSec, clock.hour * 60 + clock.minute) ?: continue
+                val before = store.told(alert.id, place.id)
+                val due = MyAlertRules.due(alert, forecast, before, nowSec, clock.hour * 60 + clock.minute) ?: continue
                 val said = Messages.mine(context, lang, place, alert, due, forecast.offsetSeconds, nowSec)
-                Notifier.show(context, "mine:${alert.id}:${place.id}", Notifier.Kind.MINE, R.string.my_alert, said)
-                speech += said
-                store.saveTold(alert.id, place.id, told.after(due, forecast.localEpochDay(nowSec)))
+                Notifier.show(context, "mine:${alert.id}:${place.id}", Notifier.Kind.MINE, Messages.title(alert), said)
+                if (alert.aloud) speech += said
+                store.saveTold(alert.id, place.id, before.after(due, forecast.localEpochDay(nowSec)))
+                told += alert
             }
+
+            val ledger = store.ledger(place.id)
+            for (alert in AlertRules.evaluate(forecast, rules, nowSec)) {
+                if (!ledger.shouldSend(alert, nowSec)) continue
+                ledger.record(alert, nowSec)
+                val aloud = rules.limit(alert.type).aloud
+                // One notification for the same weather, unless this one would be heard and the other not.
+                if (told.any { it.covers(alert.type) && (it.aloud || !aloud) && (it.highRisk || it.important || !alert.severe) }) continue
+                val said = Messages.alert(context, lang, place, alert, nowSec)
+                val kind = if (alert.severe) Notifier.Kind.SEVERE else Notifier.Kind.ALERT
+                Notifier.show(context, "${alert.type}:${place.id}", kind, Messages.title(alert.type), said)
+                if (aloud) speech += said
+            }
+            store.saveLedger(place.id, ledger)
         }
+        warnings.forEach { it() }
         Log.i("Checker", "${places.size} places, ${forecasts.size} up to date, ${speech.size} to say")
         // Warnings first.
         return Result(speech.sortedByDescending { it.severe || it.always }, stale = forecasts.size < places.size)

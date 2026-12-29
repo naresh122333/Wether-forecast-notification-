@@ -8,10 +8,12 @@ import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
 import android.os.Build
+import android.os.SystemClock
 import android.text.Editable
 import android.text.InputType
 import android.text.TextWatcher
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowInsets
@@ -26,9 +28,15 @@ import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
 import org.weathervoice.app.R
+import org.weathervoice.app.alerts.Checker
 import org.weathervoice.app.alerts.Messages
+import org.weathervoice.app.alerts.Notifier
+import org.weathervoice.app.alerts.Scheduler
+import org.weathervoice.app.core.MyAlert
+import org.weathervoice.app.core.MyAlertRules
 import org.weathervoice.app.data.Lang
 import org.weathervoice.app.data.Store
+import org.weathervoice.app.data.Weather
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
@@ -37,6 +45,11 @@ import java.time.format.FormatStyle
 abstract class BaseActivity : Activity() {
     protected val store by lazy { Store(this) }
     private lateinit var shownLanguage: Lang
+    private var stopWatching = {}
+    private var touching = false
+    private var ignoring = false
+    private var movedAt = 0L
+    private val redraw = Runnable { if (touching) redrawSoon() else redrawNow() }
 
     override fun attachBaseContext(base: Context) {
         shownLanguage = Store(base).language
@@ -45,7 +58,39 @@ abstract class BaseActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        // Before a screen first draws itself, so that it misses nothing: a check may bring weather at any moment.
+        stopWatching = store.watch(::redrawSoon)
         if (store.language != shownLanguage) recreate()
+    }
+
+    override fun onPause() {
+        stopWatching()
+        window.decorView.removeCallbacks(redraw)
+        super.onPause()
+    }
+
+    /** Weather or reminders have changed while the screen is open. */
+    protected open fun onNewWeather() = Unit
+
+    /** One drawing for several changes in a row, and none under the user's finger, which would lose the tap. */
+    protected fun redrawSoon() {
+        window.decorView.removeCallbacks(redraw)
+        window.decorView.postDelayed(redraw, 150)
+    }
+
+    private fun redrawNow() {
+        fun height() = findViewById<ViewGroup>(R.id.scroll)?.getChildAt(0)?.height
+        val before = height()
+        movedAt = SystemClock.uptimeMillis()
+        onNewWeather()
+        window.decorView.post { if (height() == before) movedAt = 0 } // laid out again, and all is where it was
+    }
+
+    /** A tap meant for what was there a moment ago must not hit what has just moved there, such as "Stop reminders". */
+    override fun dispatchTouchEvent(e: MotionEvent): Boolean {
+        if (e.actionMasked == MotionEvent.ACTION_DOWN) ignoring = e.eventTime - movedAt < 600
+        touching = e.actionMasked != MotionEvent.ACTION_UP && e.actionMasked != MotionEvent.ACTION_CANCEL
+        return ignoring || super.dispatchTouchEvent(e)
     }
 
     /** Replaces the whole screen, keeping the scroll position when the same screen is redrawn. */
@@ -135,6 +180,19 @@ abstract class BaseActivity : Activity() {
     protected fun LinearLayout.wide(v: View, top: Int = 12) =
         addView(v, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(top) })
 
+    /** Two buttons beside each other, or below each other if the text is enlarged. */
+    protected fun LinearLayout.pair(a: Button, b: Button, top: Int = 12) {
+        if (resources.configuration.fontScale > 1.15f) {
+            wide(a, top)
+            return wide(b)
+        }
+        for (x in listOf(a, b)) x.setPadding(dp(8), dp(10), dp(8), dp(10))
+        wide(row {
+            addView(a, LinearLayout.LayoutParams(0, MATCH, 1f))
+            addView(b, LinearLayout.LayoutParams(0, MATCH, 1f).apply { marginStart = dp(12) })
+        }, top)
+    }
+
     protected fun textButton(text: String, color: Int = R.color.accent, onClick: () -> Unit) =
         Button(this, null, android.R.attr.borderlessButtonStyle).apply {
             this.text = text
@@ -185,6 +243,9 @@ abstract class BaseActivity : Activity() {
         names.forEachIndexed { i, name ->
             addView(RadioButton(context).apply {
                 id = i + 1
+                // The page is always drawn with the right choice. When it is rebuilt, Android would restore buttons
+                // by their id, which those of other groups share, and so change settings behind the user's back.
+                isSaveEnabled = false
                 text = name
                 textSize = if (beside) 15f else 16f
                 minHeight = dp(48)
@@ -201,6 +262,25 @@ abstract class BaseActivity : Activity() {
             textSize = 18f
             contentDescription = "${getString(title)}: ${clock(minutes)}"
         })
+    }
+
+    /** Saves an alert, or deletes it if it has no condition. If it now means something else, its reminders start afresh. */
+    protected fun save(a: MyAlert) {
+        val new = if (a.conditions.isEmpty()) { store.removeAlert(a.id); true } else store.saveAlert(a)
+        if (new) Notifier.clear(this) { it.startsWith(Store.riskKey(a.id, "")) }
+        Scheduler.scheduleNext(this)
+    }
+
+    /** When the weather of an alert comes next, or null if none is in the forecast. */
+    protected fun next(a: MyAlert): String? {
+        val now = System.currentTimeMillis() / 1000
+        val (e, f, p) = store.places().filter { a.appliesTo(it.id) }.mapNotNull { p ->
+            val f = Weather.cached(store, p.id, Checker.USABLE_AGE_MS) ?: return@mapNotNull null
+            MyAlertRules.events(a, f, now).firstOrNull()?.let { Triple(it, f, p) }
+        }.minByOrNull { it.first.start } ?: return null
+        val from = "${Messages.dayName(this, f.localEpochDay(e.start), f.localEpochDay(now))} ${Messages.clock(this, e.start, f.offsetSeconds)}"
+        val to = if (e.open) "…" else Messages.dayAndClock(this, e.end, f.offsetSeconds, e.start)
+        return getString(R.string.next_match, "$from – $to, ${Messages.name(this, p)}")
     }
 
     protected fun confirm(question: String, yes: () -> Unit) {

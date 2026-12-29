@@ -15,6 +15,7 @@ import android.os.SystemClock
 import android.util.Log
 import org.weathervoice.app.core.DailySchedule
 import org.weathervoice.app.core.MyAlertRules
+import org.weathervoice.app.core.RiskRules
 import org.weathervoice.app.data.Store
 import org.weathervoice.app.data.Weather
 import java.time.ZoneId
@@ -48,7 +49,7 @@ object Scheduler {
     fun canBeExact(c: Context) =
         Build.VERSION.SDK_INT < 31 || c.getSystemService(AlarmManager::class.java).canScheduleExactAlarms()
 
-    /** Sets the alarm for the next daily forecast or moment of the user's own alerts, whichever comes first. */
+    /** Sets the alarm for the next daily forecast, reminder or moment of the user's own alerts, whichever comes first. */
     fun scheduleNext(context: Context) {
         val alarms = context.getSystemService(AlarmManager::class.java)
         val intent = PendingIntent.getBroadcast(
@@ -57,14 +58,17 @@ object Scheduler {
         )
         val store = Store(context)
         val now = System.currentTimeMillis()
+        val nowSec = now / 1000
         val places = store.places()
         val alerts = store.alerts().filter { a -> a.on && places.any { a.appliesTo(it.id) } }
+        val dangers = store.dangers().filter { it.on }
         val times = places.filter { it.rules.dailyOn }.flatMap { it.rules.dailyTimes } +
             alerts.filter { it.eveningBefore }.map { it.eveningAt }
-        val moments = if (alerts.isEmpty()) emptyList() else places.flatMap { p ->
+        val moments = places.flatMap { p ->
             val forecast = Weather.cached(store, p.id, Checker.USABLE_AGE_MS) ?: return@flatMap emptyList()
-            alerts.filter { it.appliesTo(p.id) }.mapNotNull { MyAlertRules.nextMoment(it, forecast, now / 1000) }.map { it * 1000 }
-        }
+            alerts.filter { it.appliesTo(p.id) }.mapNotNull { MyAlertRules.nextMoment(it, forecast, nowSec) } +
+                dangers.filter { it.appliesTo(p.id) }.mapNotNull { RiskRules.next(it, forecast, store.risk(it.id, p.id), nowSec) }
+        }.map { it * 1000 }
         val next = (moments + listOfNotNull(DailySchedule.next(times, now, ZoneId.systemDefault()))).minOrNull()
         if (next == null) {
             alarms.cancel(intent)
@@ -103,7 +107,7 @@ object Scheduler {
     }
 }
 
-/** A daily forecast or a moment of the user's own alerts is due, or a warning is waiting to be spoken. */
+/** A daily forecast, a reminder or a moment of the user's own alerts is due, or a warning is waiting to be spoken. */
 class AlarmReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
         val waiting = Utterance.decode(intent?.getStringArrayExtra(VoiceService.TEXTS))
@@ -114,6 +118,23 @@ class AlarmReceiver : BroadcastReceiver() {
         Log.i("Scheduler", "Time for a check")
         Scheduler.scheduleNext(context)
         if (!VoiceService.start(context, VoiceService.CHECK)) Scheduler.checkWhenOnline(context)
+    }
+}
+
+/** "Stop reminders" on the notification of a danger. */
+class StopReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent?) {
+        intent?.data?.schemeSpecificPart?.let { stopReminders(context, it) }
+    }
+
+    companion object {
+        /** Silence about this danger until it is over. A later one is announced again. */
+        fun stopReminders(context: Context, key: String) {
+            Store(context).stopRisk(key)
+            Speaker.stop()
+            Notifier.clear(context) { it == key }
+            Scheduler.scheduleNext(context)
+        }
     }
 }
 

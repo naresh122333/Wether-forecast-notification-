@@ -8,6 +8,11 @@ language, even when the app is closed.
 - **My alerts:** alerts the user makes from any mix of conditions (type of weather, temperature, humidity, chance and
   amount of rain, wind, UV, air quality), all at the same time or any one of them. Each can speak before the weather
   starts, when it starts, when it will end and the evening before, with the user's own message.
+- **High risk:** a list of dangers (thunderstorm, very heavy rain, extreme heat, very strong wind and others, plus the
+  user's own) with trigger values to set. From a chosen number of hours before, the app reminds every 30 or 60 minutes
+  until the danger is over, or says once that it is no longer expected. A button stops the reminders.
+- **Listen:** says at what times today or in the next 7 days the weather that is switched on is expected.
+- **Read aloud:** every notification is read aloud by itself. That can be switched off for each alert or for all.
 - **Languages:** English, Hindi, Telugu, Tamil, Kannada, Malayalam, Marathi, Bengali, for both text and voice.
 - **Quiet rules:** quiet hours (10 pm to 6 am unless changed), silent and Do Not Disturb, and never during a call.
   Severe alerts can override the first two.
@@ -29,10 +34,10 @@ Android 8.0 or newer. Xiaomi, Oppo, Vivo and some others also need "auto-start" 
 
 | Part | What it does |
 | --- | --- |
-| `core/` | Plain Kotlin: built-in alert rules, the user's own alerts, repeat protection, daily times, quiet rules, reading the service's answers |
+| `core/` | Plain Kotlin: built-in alert rules, the user's own alerts, dangers and their reminders, the 7-day outlook, repeat protection, daily times, quiet rules, reading the service's answers |
 | `data/` | Settings, download, place search, location, languages |
-| `alerts/` | `Scheduler` (alarm for daily forecasts and own alerts, check every 30 minutes), `Checker`, `Notifier`, `VoiceService`, `Speaker`, `Voices` |
-| `ui/` | The six screens and the setup steps |
+| `alerts/` | `Scheduler` (alarm for daily forecasts, own alerts and reminders, check every 30 minutes), `Checker`, `Notifier`, `VoiceService`, `Speaker`, `Voices` |
+| `ui/` | The screens and the setup steps |
 
 - **Severe** means a thunderstorm, 20 mm of rain in an hour, gusts from 75 km/h, or 45 °C, for alerts that are
   switched on. Severe alerts use the alarm volume, so they are heard on silent. "Total silence" still mutes them.
@@ -41,6 +46,11 @@ Android 8.0 or newer. Xiaomi, Oppo, Vivo and some others also need "auto-start" 
 - **Own alerts:** the forecast is hourly, so they start and end on the hour. A pause of one hour does not end an event,
   and an event that shifts by an hour is not announced again. "When it will end" speaks in the last hour. One marked
   important speaks in quiet hours and on silent, whatever the setting for severe weather.
+- **High risk:** reminders count from the start of the danger, so one comes right when it starts. The first warning
+  speaks at any time, at alarm volume; the ones after it keep to quiet hours and silent. A shift of up to an hour is
+  the same danger. Stopped reminders stay stopped until the danger is over.
+- **One notification:** while a danger is going on, or when an own alert speaks, the built-in alert for the same
+  weather is left out. Reminders replace each other instead of piling up.
 - **On time:** daily forecasts are read from the last check if it is under 45 minutes old, so they do not wait for the
   network. Downloads are given 30 seconds.
 - **No connection:** forecasts and warnings then come from the last forecast if it is under 12 hours old, and a new one
@@ -55,11 +65,13 @@ Android 8.0 or newer. Xiaomi, Oppo, Vivo and some others also need "auto-start" 
 
 The app uses no third-party libraries. `./gradlew testDebugUnitTest lintDebug assembleDebug` checks and builds it.
 `tools/emulator-test.sh` tests it on an emulator: every screen, the setup steps, and alerts being spoken with the app
-closed, in deep sleep, around a phone call and after a restart.
+closed, in deep sleep, around a phone call and after a restart. `open` or `closed` as its argument runs one half, `only`
+followed by names just those tests of `PhoneTest`.
 
 GitHub does all of this on every push: on Android 9 and 17 for other branches, and on Android 14 and 16 for `main`,
-so a merged pull request has been through all four. Started by hand, it runs on all of them or on those you name.
-Changes to Markdown files alone do not start it. A push takes about 45 of the account's GitHub Actions minutes.
+so a merged pull request has been through all four. Two emulators share the work for each version, so a run takes
+about 20 minutes. Started by hand, it runs on all versions or on those you name. Changes to Markdown files alone do not
+start it. A push takes about 70 of the account's GitHub Actions minutes.
 
 ## Before publishing on the Play Store
 

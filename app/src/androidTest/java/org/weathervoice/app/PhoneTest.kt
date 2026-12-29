@@ -1,6 +1,7 @@
 package org.weathervoice.app
 
 import android.app.NotificationManager
+import android.app.job.JobScheduler
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
@@ -39,14 +40,19 @@ import org.weathervoice.app.alerts.Scheduler
 import org.weathervoice.app.alerts.Speaker
 import org.weathervoice.app.alerts.Utterance
 import org.weathervoice.app.core.Condition
+import org.weathervoice.app.core.Dangers
 import org.weathervoice.app.core.Due
 import org.weathervoice.app.core.Event
+import org.weathervoice.app.core.Forecast
 import org.weathervoice.app.core.Hour
 import org.weathervoice.app.core.Limit
 import org.weathervoice.app.core.Measure
 import org.weathervoice.app.core.Moment
 import org.weathervoice.app.core.MyAlert
 import org.weathervoice.app.core.Place
+import org.weathervoice.app.core.RiskState
+import org.weathervoice.app.core.RiskStep
+import org.weathervoice.app.core.RiskWord
 import org.weathervoice.app.core.Rules
 import org.weathervoice.app.core.Sky
 import org.weathervoice.app.data.Lang
@@ -55,6 +61,7 @@ import org.weathervoice.app.data.RawWeather
 import org.weathervoice.app.data.Store
 import org.weathervoice.app.data.Weather
 import org.weathervoice.app.ui.AlertActivity
+import org.weathervoice.app.ui.ListenActivity
 import org.weathervoice.app.ui.MainActivity
 import org.weathervoice.app.ui.MyAlertsActivity
 import org.weathervoice.app.ui.PlaceActivity
@@ -81,6 +88,7 @@ class PhoneTest {
     private val silentRules = Rules(
         dailyTimes = listOf((LocalTime.now().hour + 12) % 24 * 60), rain = off, hot = off, wind = off,
     )
+    private val todaysWeather = By.text(Pattern.compile("High .+Low .+"))
 
     @get:Rule val test = TestName()
 
@@ -88,6 +96,8 @@ class PhoneTest {
         app.getSharedPreferences("weather_voice", Context.MODE_PRIVATE).edit().clear().commit()
         app.getSharedPreferences("setup", Context.MODE_PRIVATE).edit().clear().commit()
         notifications.cancelAll()
+        shell("cmd statusbar collapse") // left open by a test that failed, it would cover the app
+        app.getSystemService(JobScheduler::class.java).cancelAll() // a check in between would say what the test waits for
         Store(app).languageChosen = true
         if (audio.ringerMode != AudioManager.RINGER_MODE_NORMAL) audio.ringerMode = AudioManager.RINGER_MODE_NORMAL
     }
@@ -128,6 +138,16 @@ class PhoneTest {
     /** Dialog buttons are in capitals on some versions. */
     private fun tap(text: String) = click(By.text(Pattern.compile(Pattern.quote(text), Pattern.CASE_INSENSITIVE)), text)
 
+    /** As a person does: again if nothing has happened, because the app ignores a tap while things are moving. */
+    private fun tapFor(text: String, result: BySelector, name: String) {
+        repeat(4) {
+            tap(text)
+            if (device.wait(Until.findObject(result), 6_000) != null) return
+        }
+        picture("failed-${test.methodName}")
+        throw AssertionError("Tapping $text did not lead to: $name")
+    }
+
     /** Answers one of Android's permission questions, which ignore taps at first to prevent accidents. */
     private fun answer(text: String) {
         val button = By.text(text)
@@ -154,12 +174,13 @@ class PhoneTest {
         File(app.getExternalFilesDir(null), "$name.jpg").outputStream().use { small.compress(Bitmap.CompressFormat.JPEG, 80, it) }
     }
 
-    private fun open(a: Class<*>, id: String? = null) = app.startActivity(
-        Intent(app, a).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK).putExtra(PlaceActivity.ID, id),
+    private fun open(a: Class<*>, id: String? = null, risk: Boolean = false) = app.startActivity(
+        Intent(app, a).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+            .putExtra(PlaceActivity.ID, id).putExtra(MyAlertsActivity.RISK, risk),
     )
 
-    private fun show(a: Class<*>, id: String?, picture: String, waitFor: String) {
-        open(a, id)
+    private fun show(a: Class<*>, id: String?, picture: String, waitFor: String, risk: Boolean = false) {
+        open(a, id, risk)
         find(By.textContains(waitFor), waitFor)
         notifications.cancelAll() // or a real alert may cover the picture
         Thread.sleep(500)
@@ -167,18 +188,36 @@ class PhoneTest {
     }
 
     /** 43 degrees now, and a thunderstorm in two hours. With [start], cool until then and hot for three hours. */
-    private fun fakeWeather(start: Long? = null) {
+    private fun fakeWeather(start: Long? = null, storm: Boolean = true) {
         val now = if (start != null) start - 3600 else System.currentTimeMillis() / 1000 / 3600 * 3600
-        val offset = 19800
-        val midnight = Math.floorDiv(now + offset, 86400L) * 86400 - offset
-        fun hours(f: (Int) -> Any) = (0 until 12).map(f).joinToString(",", "[", "]")
-        val forecast = """{"utc_offset_seconds":$offset,"hourly":{"time":${hours { now + it * 3600L }},
-            "temperature_2m":${hours { if (start == null || it in 1..3) 43 else 20 }},"relative_humidity_2m":${hours { 75 }},"precipitation_probability":${hours { 70 }},"precipitation":${hours { 1 }},
-            "weather_code":${hours { if (it == 2) 95 else 2 }},"wind_gusts_10m":${hours { 20 }},"uv_index":${hours { 5 }}},
-            "daily":{"time":[$midnight,${midnight + 86400}],"weather_code":[95,61],"temperature_2m_max":[43,38],
-            "temperature_2m_min":[29,27],"precipitation_probability_max":[70,60]}}"""
+        fake(now, 12, temp = { if (start == null || it in 1..3) 43 else 20 }, chance = { 70 }, code = { if (it == 2 && storm) 95 else 2 })
+    }
+
+    /** Seven days from midnight: storms this evening and on the third day, great heat on the next two afternoons. */
+    private fun fakeWeek() {
+        val hour = (Math.floorMod(System.currentTimeMillis() / 1000 + INDIA, 86400L) / 3600).toInt()
+        val stormy = setOf(hour + 2, hour + 3, 48 + 16, 48 + 17)
+        fake(
+            midnight(System.currentTimeMillis() / 1000), 168, temp = { if (it / 24 in 1..2 && it % 24 in 12..15) 46 else 30 },
+            chance = { if (it in stormy) 80 else 10 }, code = { if (it in stormy) 95 else 2 },
+        )
+    }
+
+    private fun midnight(t: Long) = Math.floorDiv(t + INDIA, 86400L) * 86400 - INDIA
+
+    private fun fake(from: Long, count: Int, temp: (Int) -> Int, chance: (Int) -> Int, code: (Int) -> Int) {
+        fun hours(f: (Int) -> Any) = (0 until count).map(f).joinToString(",", "[", "]")
+        fun days(f: (Int) -> Any) = (0 until 7).map(f).joinToString(",", "[", "]")
+        val forecast = """{"utc_offset_seconds":$INDIA,"hourly":{"time":${hours { from + it * 3600L }},
+            "temperature_2m":${hours(temp)},"relative_humidity_2m":${hours { 75 }},"precipitation_probability":${hours(chance)},
+            "precipitation":${hours { 1 }},"weather_code":${hours(code)},"wind_gusts_10m":${hours { 20 }},"uv_index":${hours { 5 }}},
+            "daily":{"time":${days { midnight(from) + it * 86400L }},"weather_code":${days { if (it == 0) 95 else 61 }},
+            "temperature_2m_max":${days { 43 - it }},"temperature_2m_min":${days { 29 }},"precipitation_probability_max":${days { 70 }}}}"""
         Weather.get = { if ("air-quality" in it) """{"hourly":{"time":[],"us_aqi":[]}}""" else forecast }
     }
+
+    /** For tests in which only something else should speak. */
+    private fun Store.withoutDangers() = dangers().forEach { saveAlert(it.copy(on = false)) }
 
     /** The way a person does it, with the real weather service. */
     @Test fun addingAPlaceByHand() {
@@ -194,11 +233,10 @@ class PhoneTest {
         find(result, "a result in Telangana")
         picture("search")
         click(result, "a result in Telangana")
-        find(By.textStartsWith("High "), "today's weather")
+        find(todaysWeather, "today's weather")
         picture("home-real")
 
-        tap("Hyderabad")
-        find(By.text("Daily forecast"), "the place's settings")
+        tapFor("Hyderabad", By.text("Daily forecast"), "the place's settings")
         tap("Add a time")
         click(By.desc("9"), "nine on the clock")
         picture("clock")
@@ -222,6 +260,7 @@ class PhoneTest {
         val store = Store(app)
         store.language = Lang.TELUGU
         store.quietOn = false
+        store.withoutDangers()
         store.add(Place("p", "Guntur", 16.3, 80.4))
 
         val first = Checker.run(app, 0).speech
@@ -237,6 +276,182 @@ class PhoneTest {
         Thread.sleep(1500)
         picture("notifications")
         device.pressBack()
+    }
+
+    /** From the first warning, through reminders in a single notification, until it is called off. */
+    @Test fun dangerIsRepeatedUntilItIsCalledOff() {
+        fakeWeather()
+        val store = Store(app)
+        store.quietOn = false
+        val rules = silentRules.copy(rain = Limit(true, 50), hot = Limit(true, 40, aloud = false))
+        store.add(Place("p", "Guntur", 16.3, 80.4, rules = rules))
+        val key = Store.riskKey(Dangers.STORM, "p")
+        fun shown() = notifications.activeNotifications.filter { it.tag == key }.map { n ->
+            n.notification.extras.getCharSequence("android.text").toString() to n.notification.actions.map { it.title.toString() }
+        }
+        fun twoHoursLater() = store.stepRisk(Dangers.STORM, "p") { RiskStep(null, null, it!!.copy(last = it.last - 7200)) }
+
+        // The built-in storm alert would only repeat it, and the heat is to be written only.
+        val first = Checker.run(app, 0).speech.single()
+        Thread.sleep(1000)
+        assertTrue("speaks at any time", first.always)
+        assertTrue(first.text, first.text.startsWith("High risk. Guntur, ") && first.text.endsWith(": thunderstorms. Stay indoors."))
+        assertEquals(listOf(first.text to listOf("Read aloud", "Stop reminders")), shown())
+        assertEquals(setOf(key, "HOT:p"), notifications.activeNotifications.mapNotNull { it.tag }.filter { it.endsWith(":p") }.toSet())
+        assertEquals("not yet again", 0, Checker.run(app, 0).speech.size)
+        device.openNotification()
+        find(By.textStartsWith("High risk. Guntur, "), "the warning among the notifications")
+        picture("notification-risk")
+        // Android unfolds the topmost, which should be this one, but the order is up to Android.
+        Log.i(TAG, "Stop button in sight: ${device.hasObject(By.text(Pattern.compile("(?i)stop reminders")))}")
+        device.pressBack()
+
+        twoHoursLater()
+        store.dangers().first { it.id == Dangers.STORM }.let { store.saveAlert(it.copy(message = "Bring the goats in")) } // no new danger
+        val again = Checker.run(app, 0).speech.single()
+        assertFalse("reminders keep to the quiet rules", again.always)
+        assertTrue(again.text, again.text.startsWith("High risk. Bring the goats in. Guntur, "))
+
+        fakeWeather(storm = false)
+        val gone = Checker.run(app, 0).speech.single()
+        Thread.sleep(1000)
+        assertEquals("Guntur, no longer expected: Thunderstorm.", gone.text)
+        assertEquals("the warning is replaced", listOf(gone.text to listOf("Read aloud")), shown())
+        assertEquals("told once", 0, Checker.run(app, 0).speech.size)
+
+        // Comes back, and is stopped from its notification.
+        fakeWeather()
+        assertTrue(Checker.run(app, 0).speech.single().always)
+        Thread.sleep(1000)
+        notifications.activeNotifications.single { it.tag == key }.notification.actions[1].actionIntent.send()
+        Thread.sleep(2000)
+        assertEquals("the notification is gone", 0, shown().size)
+        twoHoursLater()
+        assertEquals("stopped", 0, Checker.run(app, 0).speech.size)
+    }
+
+    /** The high-risk window and the card on the home screen, from the first tap. */
+    @Test fun highRiskByHand() {
+        fakeWeather()
+        val store = Store(app)
+        store.quietOn = false
+        store.add(Place("p", "Guntur", 16.3, 80.4, rules = silentRules))
+        assertNotNull(Weather.refresh(store, store.place("p")!!))
+        open(MainActivity::class.java)
+        tapFor("High risk", By.textStartsWith("Dangerous weather"), "the explanation")
+        picture("risk")
+        tapFor("Extreme heat", By.text("Remind me"), "the danger")
+        click(By.desc("Less: Temperature (°C) · At least"), "minus button")
+        find(By.text("44"), "the new trigger value")
+        tap("Every 30 minutes")
+        picture("risk-heat")
+        device.pressBack()
+        find(By.textContains("≥\u00A044"), "the new trigger value in the list")
+        val heat = store.dangers().first { it.id == Dangers.HEAT }
+        assertEquals(44, heat.conditions.single().value)
+        assertEquals(30, heat.everyMinutes)
+
+        scrollTo("Add a danger")
+        tapFor("Add a danger", By.text("Add a condition"), "a new danger")
+        tap("Add a condition")
+        tap("Humidity (%)")
+        find(By.textStartsWith("Next in the forecast: "), "when it is expected")
+        picture("risk-own")
+        device.pressBack()
+        find(By.textContains("Humidity (%) ≥"), "the new danger in the list")
+        assertEquals(listOf(Condition(Measure.HUMIDITY)), store.dangers().last().conditions)
+        assertTrue("not among the other alerts", store.alerts().isEmpty())
+        store.removeAlert(store.dangers().last().id)
+
+        Checker.run(app, 0) // unless a background check has announced it already
+        open(MainActivity::class.java)
+        find(By.textStartsWith("High risk. Guntur, "), "the danger on the home screen")
+        notifications.cancelAll()
+        picture("home-risk")
+        val card = By.textStartsWith("High risk. Guntur, ")
+        repeat(3) { if (device.hasObject(card)) { tap("Stop reminders"); device.wait(Until.gone(card), 5000) } }
+        assertFalse("the card is gone", device.hasObject(card))
+        assertTrue(store.risk(Dangers.STORM, "p")!!.stopped)
+    }
+
+    /** Choosing a language rebuilds the page, which must not mix up the choices on it. */
+    @Test fun languageInSettings() {
+        val store = Store(app)
+        open(SettingsActivity::class.java)
+        val chosen = listOf(Lang.TELUGU, Lang.ENGLISH, Lang.TAMIL, Lang.HINDI)
+        val got = chosen.map { lang ->
+            tap(lang.label)
+            Thread.sleep(3000)
+            Log.i(TAG, "Chose ${lang.label}, got ${store.language.label}, speed ${store.speedPercent}")
+            store.language
+        }
+        assertEquals(chosen, got)
+        assertEquals(100, store.speedPercent)
+    }
+
+    /** Turning the phone rebuilds the page, too. */
+    @Test fun turningThePhoneChangesNoAlert() {
+        val store = Store(app)
+        store.withoutDangers()
+        store.add(Place("p", "Guntur", 16.3, 80.4, rules = silentRules))
+        store.add(Place("q", "Home village", 17.1, 81.2, rules = silentRules))
+        val conditions = listOf(Condition(Measure.GUST, above = false), Condition(Measure.UV))
+        val alerts = listOf(
+            MyAlert("mine", placeId = "q", conditions = conditions, all = false),
+            store.dangers().first().copy(placeId = "p", everyMinutes = 30),
+        )
+        alerts.forEach { store.saveAlert(it) }
+        try {
+            for (a in alerts) {
+                open(AlertActivity::class.java, a.id)
+                find(By.text("Which weather"), "the alert")
+                device.setOrientationLeft()
+                Thread.sleep(3000)
+                device.setOrientationNatural()
+                Thread.sleep(3000)
+                Log.i(TAG, "After turning the phone: ${store.alert(a.id)}")
+            }
+        } finally {
+            device.setOrientationNatural()
+            device.unfreezeRotation()
+        }
+        assertEquals(alerts, alerts.map { store.alert(it.id) })
+    }
+
+    /** What the user has switched on, with times, for today and for the week: written and read. */
+    @Test fun listenToTheComingWeather() {
+        fakeWeek()
+        val store = Store(app)
+        store.quietOn = false
+        store.add(Place("p", "Guntur", 16.3, 80.4))
+        assertNotNull(Weather.refresh(store, store.place("p")!!))
+        open(MainActivity::class.java)
+        tapFor("Listen to the coming weather", By.text("Next 7 days"), "the choice of days")
+        tap("Today")
+        waitFor("reading begins") { Speaker.isSpeaking }
+        find(By.text("Stop"), "stop button")
+        waitFor("reading ends") { !Speaker.isSpeaking }
+        assertTrue("the button goes, too", device.wait(Until.gone(By.text("Stop")), 5000))
+        tap("Next 7 days")
+        find(By.text("Tomorrow"), "tomorrow")
+        find(By.text(Pattern.compile("(?i)High risk: Temperature up to 46 degrees, from 12.pm to 4.pm\\.")), "the heat of tomorrow")
+        find(By.text("Nothing else is expected so far."), "the end")
+        waitFor("reading begins") { Speaker.isSpeaking }
+        picture("listen")
+        tap("Stop")
+        waitFor("reading is stopped") { !Speaker.isSpeaking }
+        tap("Next 7 days")
+        waitFor("reading begins") { Speaker.isSpeaking }
+        device.pressBack()
+        waitFor("leaving the screen ends it") { !Speaker.isSpeaking }
+    }
+
+    private fun waitFor(what: String, seconds: Int = 60, isTrue: () -> Boolean) {
+        val end = SystemClock.uptimeMillis() + seconds * 1000
+        while (!isTrue()) {
+            assertTrue("Not in time: $what", SystemClock.uptimeMillis() < end)
+            Thread.sleep(50)
+        }
     }
 
     /** The home screen used to miss weather that arrived while it was being drawn. */
@@ -266,10 +481,21 @@ class PhoneTest {
             conditions = listOf(Condition(Measure.WEATHER, skies = setOf(Sky.RAIN, Sky.STORM)), Condition(Measure.HUMIDITY)),
         ))
         store.saveAlert(MyAlert("other", conditions = listOf(Condition(Measure.GUST), Condition(Measure.UV)), all = false, on = false))
+        fakeWeek()
+        for (p in store.places()) Weather.refresh(store, p)
+        store.language = Lang.MALAYALAM // its words are the longest
+        show(MainActivity::class.java, null, "home-malayalam", "Guntur")
+        scrollTo("വരാനിരിക്കുന്ന കാലാവസ്ഥ കേൾക്കുക")
+        picture("home-malayalam-buttons")
         store.language = Lang.TELUGU
+        show(MyAlertsActivity::class.java, null, "risk-telugu", "ప్రమాదకర వాతావరణం", risk = true)
+        show(ListenActivity::class.java, "p", "listen-today-telugu", "రాబోయే 7 రోజులు")
+        tap("రాబోయే 7 రోజులు")
+        picture("listen-telugu")
+        Speaker.stop()
         show(MyAlertsActivity::class.java, null, "alerts-telugu", "కొత్త హెచ్చరిక")
         show(AlertActivity::class.java, "mine", "alert-telugu", "ఏ వాతావరణం")
-        show(MainActivity::class.java, null, "home-telugu", "ప్రదేశాన్ని జోడించండి")
+        show(MainActivity::class.java, null, "home-telugu", "Guntur")
         show(PlaceActivity::class.java, "p", "place-telugu", "రోజువారీ వాతావరణ సూచన")
         if (Build.VERSION.SDK_INT >= 29) {
             store.language = Lang.TAMIL
@@ -278,6 +504,8 @@ class PhoneTest {
             try {
                 show(PlaceActivity::class.java, "p", "place-tamil-dark-large", "தினசரி முன்னறிவிப்பு")
                 show(AlertActivity::class.java, "mine", "alert-tamil-dark-large", "எந்த வானிலை")
+                show(AlertActivity::class.java, Dangers.HEAT, "risk-tamil-dark-large", "எந்த வானிலை")
+                show(MainActivity::class.java, null, "home-tamil-dark-large", "Guntur")
                 show(SettingsActivity::class.java, null, "settings-tamil-dark-large", "அமைப்புகள்")
             } finally {
                 shell("cmd uimode night no")
@@ -291,11 +519,11 @@ class PhoneTest {
         fakeWeather()
         val store = Store(app)
         store.quietOn = false
+        store.withoutDangers()
         store.add(Place("p", "Guntur", 16.3, 80.4, rules = silentRules))
         store.add(Place("q", "Home village", 17.1, 81.2, rules = silentRules))
         open(MainActivity::class.java)
-        tap("My alerts")
-        find(By.textStartsWith("Choose exactly the weather"), "the explanation")
+        tapFor("My alerts", By.textStartsWith("Choose exactly the weather"), "the explanation")
         tap("New alert")
         tap("Add a condition")
         tap("Type of weather")
@@ -325,7 +553,8 @@ class PhoneTest {
         assertEquals(
             MyAlert(made.id, placeId = "p", conditions = conditions, message = "Take the clothes in", atStart = true, important = true), made,
         )
-        store.saveAlert(made) // forgets what a background check may have announced by now
+        store.removeAlert(made.id) // forgets what a background check may have announced by now
+        store.saveAlert(made)
         val said = Checker.run(app, 0).speech.single()
         Log.i(TAG, "Own alert: ${said.text}")
         assertTrue(said.always)
@@ -333,7 +562,7 @@ class PhoneTest {
         assertTrue(said.text, said.text.endsWith(": thunderstorms, temperature up to 43 degrees."))
         assertEquals("nothing is repeated", 0, Checker.run(app, 0).speech.size)
 
-        tap("Take the clothes in")
+        tapFor("Take the clothes in", By.text("Which weather"), "the alert")
         scrollTo("Delete this alert")
         tap("Delete this alert")
         tap("OK")
@@ -358,6 +587,43 @@ class PhoneTest {
             val example = Messages.example(app, lang, p, a, now)
             assertTrue(example.text, example.text.startsWith("OK. Guntur, "))
         }
+    }
+
+    /** What dangers and the outlook say, in every language, for reading in the log. */
+    @Test fun riskAndOutlookSentences() {
+        val p = Place("p", "Guntur", 16.3, 80.4)
+        val now = 1_749_493_800L + 10 * 3600 // ten in the morning in India
+        val hours = List(168) { h ->
+            val hot = h / 24 == 3 && h % 24 in 12..15
+            Hour(now + (h - 10) * 3600L, if (hot) 46.0 else 30.0, if (h in 13..15) 80.0 else 10.0, 1.0, if (h in 13..15 || h in 47..49) 95 else 2, 20.0, 5.0, 90.0, 60.0)
+        }
+        val f = Forecast(INDIA.toInt(), hours, emptyList())
+        val storm = Dangers.all.first { it.id == Dangers.STORM }
+        val own = storm.copy(id = "own", message = "OK!", conditions = listOf(Condition(Measure.RAIN_CHANCE), Condition(Measure.TEMPERATURE, value = 25)))
+        val event = Event(now + 3 * 3600, now + 6 * 3600, hours.subList(13, 16), false)
+        for (lang in Lang.entries) {
+            fun say(name: String, texts: List<Utterance>) = texts.forEach {
+                Log.i(TAG, "Say ${lang.code} $name: ${it.text}")
+                assertTrue(it.text, '%' !in it.text && "null" !in it.text)
+                assertFalse("no weather in: ${it.text}", Regex(": *([.।]|$)").containsMatchIn(it.text))
+            }
+            for (a in listOf(storm, own)) for (word in RiskWord.entries) {
+                val e = event.copy(start = if (word == RiskWord.AGAIN) now - 60 else if (word == RiskWord.LATER) now + 15 * 3600 else event.start)
+                say("$word", listOf(Messages.risk(app, lang, p, a, RiskStep(word, e, null), INDIA.toInt(), now)))
+            }
+            say("today", Messages.outlook(app, lang, p, Store(app).switchedOn(p), f, now, 1))
+            say("week", Messages.outlook(app, lang, p, Store(app).switchedOn(p), f, now, 7))
+            say("nothing", Messages.outlook(app, lang, p, emptyList(), f, now, 7))
+            Log.i(TAG, "Say ${lang.code} times: " + List(24) { Messages.clock(lang.wrap(app), now + it * 3600L, INDIA.toInt()) } +
+                Messages.clock(lang.wrap(app), now + 1800, INDIA.toInt()))
+        }
+        assertEquals(
+            listOf(
+                "guntur, today: high risk: thunderstorms, from 1 pm to 4 pm. chance of rain 80 percent, from 1 pm to 4 pm.",
+                "tomorrow: high risk: thunderstorms, from 11 pm.",
+            ),
+            Messages.outlook(app, Lang.ENGLISH, p, Store(app).switchedOn(p), f, now, 2).map { it.text.lowercase().replace('\u00A0', ' ') },
+        )
     }
 
     /** Uses the real service, so it also proves the addresses and field names are right. */
@@ -498,7 +764,7 @@ class PhoneTest {
         tap("Continue")
         answer("While using the app")
         find(By.text("Current location"), "the new place")
-        find(By.textStartsWith("High "), "its weather")
+        find(todaysWeather, "its weather")
         click(By.desc("Fix: Allow location all the time"), "the second step")
         find(By.textStartsWith("Weather Voice uses your approximate location"), "the explanation")
         picture("location-always-why")
@@ -587,6 +853,22 @@ class PhoneTest {
         seed(Place("place", "Hyderabad", 17.38, 78.46, rules = silentRules), start = due)
     }
 
+    /** Leaves the app waiting for the reminder at the start of a danger, one to two minutes from now. */
+    @Test fun seedRisk() {
+        val store = Store(app)
+        if (Build.VERSION.SDK_INT >= 34) store.language = Lang.TELUGU
+        store.quietOn = false
+        val due = (System.currentTimeMillis() / 1000 + 119) / 60 * 60
+        Log.i(TAG, "Due at " + Instant.ofEpochSecond(due).atZone(ZoneId.systemDefault()).toLocalTime())
+        val heat = Dangers.all.first { it.id == Dangers.HEAT }
+        seed(
+            Place("place", "Hyderabad", 17.38, 78.46, rules = silentRules), start = due,
+            danger = heat.copy(conditions = listOf(Condition(Measure.TEMPERATURE, value = 40)), everyMinutes = 30),
+        )
+        store.stepRisk(heat.id, "place") { RiskStep(null, null, RiskState(due, due + 3 * 3600, due - 1800)) } // reminded half an hour before
+        app.getSharedPreferences("weather_voice", Context.MODE_PRIVATE).edit().commit()
+    }
+
     /** Leaves the app with an own alert that real weather always sets off, marked important, on a phone that must be quiet. */
     @Test fun seedMyImportant() {
         val store = Store(app)
@@ -602,8 +884,10 @@ class PhoneTest {
     }
 
     /** Adds a place that already has a forecast, as on a phone in use, so a slow weather service cannot spoil the test. */
-    private fun seed(p: Place, ageHours: Int = 0, start: Long? = null) {
+    private fun seed(p: Place, ageHours: Int = 0, start: Long? = null, danger: MyAlert? = null) {
         val store = Store(app)
+        store.withoutDangers() // the real weather may well be dangerous
+        danger?.let { store.saveAlert(it) }
         store.add(p)
         fakeWeather(start)
         Weather.refresh(store, p)
@@ -611,5 +895,19 @@ class PhoneTest {
         app.getSharedPreferences("weather_voice", Context.MODE_PRIVATE).edit().commit() // to disk before the test ends
     }
 
-    private companion object { const val TAG = "PhoneTest" }
+    /** So that the first text spoken by the closed app does not wait for a download. */
+    @Test fun voiceIsReady() {
+        val store = Store(app)
+        store.quietOn = false
+        if (Build.VERSION.SDK_INT >= 34) {
+            store.language = Lang.TELUGU
+            waitFor("the Telugu voice", 150) { Setup.voiceInstalled(app, Lang.TELUGU) }
+        }
+        assertEquals(1, speak(Utterance(store.language.wrap(app).getString(R.string.test_message), "This is a test.")).first)
+    }
+
+    private companion object {
+        const val TAG = "PhoneTest"
+        const val INDIA = 19800L // seconds ahead of UTC
+    }
 }

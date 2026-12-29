@@ -6,12 +6,12 @@ import org.json.JSONObject
 enum class AlertType { STORM, RAIN, HOT, COLD, WIND, UV, AQI }
 
 /** An alert the user can switch on, with the value that triggers it. */
-data class Limit(val on: Boolean, val value: Int) {
-    fun toJson(): JSONObject = JSONObject().put("on", on).put("value", value)
+data class Limit(val on: Boolean, val value: Int, val aloud: Boolean = true) {
+    fun toJson(): JSONObject = JSONObject().put("on", on).put("value", value).put("aloud", aloud)
 
     companion object {
         fun from(o: JSONObject?, default: Limit) =
-            if (o == null) default else Limit(o.optBoolean("on", default.on), o.optInt("value", default.value))
+            if (o == null) default else Limit(o.optBoolean("on", default.on), o.optInt("value", default.value), o.optBoolean("aloud", true))
     }
 }
 
@@ -19,6 +19,7 @@ data class Limit(val on: Boolean, val value: Int) {
 data class Rules(
     val dailyOn: Boolean = true,
     val dailyTimes: List<Int> = listOf(7 * 60),
+    val dailyAloud: Boolean = true,
     val leadHours: Int = 3,
     val rain: Limit = Limit(true, 50),
     val hot: Limit = Limit(true, 40),
@@ -27,9 +28,19 @@ data class Rules(
     val uv: Limit = Limit(false, 8),
     val aqi: Limit = Limit(false, 200),
 ) {
+    fun limit(t: AlertType) = when (t) {
+        AlertType.STORM, AlertType.RAIN -> rain
+        AlertType.HOT -> hot
+        AlertType.COLD -> cold
+        AlertType.WIND -> wind
+        AlertType.UV -> uv
+        AlertType.AQI -> aqi
+    }
+
     fun toJson(): JSONObject = JSONObject()
         .put("dailyOn", dailyOn)
         .put("dailyTimes", JSONArray(dailyTimes))
+        .put("dailyAloud", dailyAloud)
         .put("leadHours", leadHours)
         .put("rain", rain.toJson()).put("hot", hot.toJson()).put("cold", cold.toJson())
         .put("wind", wind.toJson()).put("uv", uv.toJson()).put("aqi", aqi.toJson())
@@ -41,6 +52,7 @@ data class Rules(
             return Rules(
                 dailyOn = o.optBoolean("dailyOn", d.dailyOn),
                 dailyTimes = times?.let { a -> List(a.length()) { a.getInt(it) } } ?: d.dailyTimes,
+                dailyAloud = o.optBoolean("dailyAloud", d.dailyAloud),
                 leadHours = o.optInt("leadHours", d.leadHours),
                 rain = Limit.from(o.optJSONObject("rain"), d.rain),
                 hot = Limit.from(o.optJSONObject("hot"), d.hot),

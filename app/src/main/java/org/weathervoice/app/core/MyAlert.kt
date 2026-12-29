@@ -67,7 +67,7 @@ data class Condition(
     }
 }
 
-/** An alert the user made. */
+/** An alert the user made, or a danger of the high-risk list, which is repeated until it is over. */
 data class MyAlert(
     val id: String,
     val on: Boolean = true,
@@ -87,9 +87,19 @@ data class MyAlert(
     val eveningAt: Int = 20 * 60,
     /** Speaks during quiet hours and on silent. */
     val important: Boolean = false,
+    /** Read aloud, or written only. */
+    val aloud: Boolean = true,
+    val highRisk: Boolean = false,
+    /** For dangers: how often to remind. */
+    val everyMinutes: Int = 60,
 ) {
     fun appliesTo(place: String) = placeId == null || placeId == place
     fun uses(m: Measure) = conditions.any { it.measure == m }
+
+    /** Whether [o] is about the same weather at the same times and only sounds different. */
+    fun onlySoundsDifferent(o: MyAlert) =
+        copy(message = o.message, important = o.important, aloud = o.aloud, everyMinutes = o.everyMinutes) == o
+
     val hasMoment get() = hoursBefore > 0 || atStart || atEnd || eveningBefore
 
     fun matches(h: Hour) = conditions.isNotEmpty() && if (all) conditions.all { it.holds(h) } else conditions.any { it.holds(h) }
@@ -98,6 +108,7 @@ data class MyAlert(
         .put("conditions", JSONArray(conditions.map { it.toJson() }))
         .put("hoursBefore", hoursBefore).put("atStart", atStart).put("atEnd", atEnd)
         .put("eveningBefore", eveningBefore).put("eveningAt", eveningAt).put("important", important)
+        .put("aloud", aloud).put("highRisk", highRisk).put("everyMinutes", everyMinutes)
         .apply { placeId?.let { put("placeId", it) } }
 
     companion object {
@@ -110,6 +121,7 @@ data class MyAlert(
                 o.optBoolean("all", d.all), o.optString("message"), o.optInt("hoursBefore", d.hoursBefore),
                 o.optBoolean("atStart"), o.optBoolean("atEnd"), o.optBoolean("eveningBefore"),
                 o.optInt("eveningAt", d.eveningAt), o.optBoolean("important"),
+                o.optBoolean("aloud", d.aloud), o.optBoolean("highRisk"), o.optInt("everyMinutes", d.everyMinutes),
             )
         }
     }

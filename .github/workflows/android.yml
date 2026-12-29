@@ -8,6 +8,11 @@ on:
       versions:
         description: Android versions (API levels) to test on
         default: '["28", "34", "36", "37.0"]'
+      parts:
+        description: Parts of the phone tests to run
+        default: '["open", "closed"]'
+      only:
+        description: Names of phone tests to run instead, in one part
 
 permissions:
   contents: read
@@ -49,6 +54,8 @@ jobs:
       matrix:
         # The oldest and newest version before a merge, the two in between after it, any when started by hand.
         api: ${{ fromJSON(inputs.versions || github.ref == 'refs/heads/main' && '["34", "36"]' || '["28", "37.0"]') }}
+        # Two emulators share the work, which takes 15 minutes instead of 25.
+        part: ${{ fromJSON(inputs.parts || '["open", "closed"]') }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/download-artifact@v7
@@ -69,13 +76,13 @@ jobs:
           profile: pixel_6
           cores: ${{ env.CORES }}
           disable-animations: true
-          script: ./tools/emulator-test.sh
-      - name: Pictures, if the commit message asks for them
-        if: always() && contains(github.event.head_commit.message, '[pictures]')
+          script: ./tools/emulator-test.sh ${{ inputs.only && format('only {0}', inputs.only) || matrix.part }}
+      - name: Pictures, if the commit message asks for them or when started by hand
+        if: always() && (inputs.parts || contains(github.event.head_commit.message, '[pictures]'))
         run: for f in build/phone/screens/*.jpg; do [ -f "$f" ] && base64 -w 3000 "$f" | sed "s/^/PIC $(basename "$f") /"; done; true
       - uses: actions/upload-artifact@v6
         if: always()
         with:
-          name: phone-results-${{ matrix.api }}
+          name: phone-results-${{ matrix.api }}-${{ matrix.part }}
           path: build/phone
           retention-days: 7

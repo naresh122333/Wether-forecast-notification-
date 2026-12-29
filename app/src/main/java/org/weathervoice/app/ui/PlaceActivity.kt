@@ -1,9 +1,11 @@
 package org.weathervoice.app.ui
 
+import android.content.Intent
 import android.os.Bundle
 import android.widget.LinearLayout
 import org.weathervoice.app.R
 import org.weathervoice.app.alerts.Messages
+import org.weathervoice.app.alerts.Notifier
 import org.weathervoice.app.alerts.Scheduler
 import org.weathervoice.app.alerts.VoiceService
 import org.weathervoice.app.core.Limit
@@ -26,6 +28,9 @@ class PlaceActivity : BaseActivity() {
         val r = p.rules
         screen(Messages.name(this, p), back = true) {
             wide(button(getString(R.string.listen_now)) { listen() })
+            wide(button(getString(R.string.listen_title), primary = false) {
+                startActivity(Intent(this@PlaceActivity, ListenActivity::class.java).putExtra(ID, placeId))
+            })
             card {
                 addView(label(getString(R.string.place_name), 14f, soft = true))
                 addView(nameField(p))
@@ -50,10 +55,14 @@ class PlaceActivity : BaseActivity() {
                             draw()
                         }
                     })
+                    addView(toggle(getString(R.string.aloud), null, r.dailyAloud) { on -> save { it.copy(dailyAloud = on) } })
                 }
             }
             card {
-                addView(stepper(getString(R.string.lead), r.leadHours, 1..12, 1) { v -> save { it.copy(leadHours = v) } })
+                addView(stepper(getString(R.string.lead), r.leadHours, 1..12, 1) { v ->
+                    save { it.copy(leadHours = v) }
+                    store.clearLedger(placeId)
+                })
             }
             limit(R.string.rain_storms, R.string.rain_min, r.rain, 10..100, 10) { rules, l -> rules.copy(rain = l) }
             limit(R.string.heat, R.string.hot_above, r.hot, 15..55, 1) { rules, l -> rules.copy(hot = l) }
@@ -69,9 +78,16 @@ class PlaceActivity : BaseActivity() {
         title: Int, valueTitle: Int, l: Limit, range: IntRange, step: Int, put: (Rules, Limit) -> Rules,
     ) = card {
         var now = l
-        fun set(next: Limit) { now = next; save { put(it, next) } }
+        fun set(next: Limit) {
+            if (next.copy(aloud = now.aloud) != now) store.clearLedger(placeId) // new limits deserve a fresh look
+            now = next
+            save { put(it, next) }
+        }
         addView(toggle(getString(title), null, l.on) { on -> set(now.copy(on = on)); draw() })
-        if (l.on) addView(stepper(getString(valueTitle), l.value, range, step) { set(now.copy(value = it)) })
+        if (l.on) {
+            addView(stepper(getString(valueTitle), l.value, range, step) { set(now.copy(value = it)) })
+            addView(toggle(getString(R.string.aloud), null, l.aloud) { set(now.copy(aloud = it)) })
+        }
     }
 
     private fun nameField(p: Place) = textField(p.name, if (p.isCurrent) R.string.current_location else R.string.search_hint) { name ->
@@ -79,10 +95,7 @@ class PlaceActivity : BaseActivity() {
         if (name.isNotEmpty() || p.isCurrent) store.update(placeId) { it.copy(name = name) }
     }
 
-    private fun save(change: (Rules) -> Rules) {
-        store.update(placeId) { it.copy(rules = change(it.rules)) }
-        store.clearLedger(placeId) // new limits deserve a fresh look
-    }
+    private fun save(change: (Rules) -> Rules) = store.update(placeId) { it.copy(rules = change(it.rules)) }
 
     private fun saveDaily(change: (Rules) -> Rules) {
         store.update(placeId) { it.copy(rules = change(it.rules)) }
@@ -97,6 +110,7 @@ class PlaceActivity : BaseActivity() {
 
     private fun confirmDelete(p: Place) = confirm(getString(R.string.delete_confirm, Messages.name(this, p))) {
         store.remove(placeId)
+        Notifier.clear(this) { it.endsWith(":$placeId") }
         Scheduler.ensure(this)
         finish()
     }

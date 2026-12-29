@@ -4,10 +4,17 @@ import android.content.Context
 import android.content.SharedPreferences
 import org.json.JSONArray
 import org.json.JSONObject
+import org.weathervoice.app.core.Dangers
+import org.weathervoice.app.core.Forecast
 import org.weathervoice.app.core.Ledger
 import org.weathervoice.app.core.MyAlert
+import org.weathervoice.app.core.OpenMeteo
+import org.weathervoice.app.core.Outlook
 import org.weathervoice.app.core.Place
+import org.weathervoice.app.core.RiskState
+import org.weathervoice.app.core.RiskStep
 import org.weathervoice.app.core.Told
+import java.util.concurrent.ConcurrentHashMap
 
 /** Everything the app remembers. It stays on the phone. */
 class Store(context: Context) {
@@ -45,28 +52,53 @@ class Store(context: Context) {
     /** Removes a place with everything about it, including the user's alerts for that place alone. */
     fun remove(id: String) = synchronized(LOCK) {
         write(places().filter { it.id != id })
-        writeAlerts(alerts().filter { it.placeId != id })
+        writeAlerts(saved().mapNotNull { a ->
+            when {
+                a.placeId != id -> a
+                Dangers.isReadyMade(a.id) -> a.copy(placeId = null, on = false) // not suddenly for all other places
+                else -> null
+            }
+        })
         prefs.edit().remove("ledger:$id").remove("daily:$id").remove("weather:$id").apply()
-        forgetTold { it.endsWith(":$id") }
+        forget { it.endsWith(":$id") }
     }
 
-    fun alerts(): List<MyAlert> {
+    private fun saved(): List<MyAlert> {
         val a = JSONArray(prefs.getString("alerts", "[]"))
         return List(a.length()) { MyAlert.from(a.getJSONObject(it)) }
     }
 
-    fun alert(id: String) = alerts().firstOrNull { it.id == id }
+    /** The alerts the user made, without the dangers. */
+    fun alerts(): List<MyAlert> = saved().filter { !it.highRisk }
 
-    /** Adds or replaces an alert. What it has said before is forgotten, as it may now mean something else. */
-    fun saveAlert(a: MyAlert) = synchronized(LOCK) {
-        val all = alerts()
+    /** The high-risk list: the ready-made dangers the way the user has set them, then the user's own. */
+    fun dangers(): List<MyAlert> {
+        val changed = saved().filter { it.highRisk }
+        return Dangers.all.map { d -> changed.firstOrNull { it.id == d.id } ?: d } + changed.filter { !Dangers.isReadyMade(it.id) }
+    }
+
+    fun alert(id: String) = (alerts() + dangers()).firstOrNull { it.id == id }
+
+    /** Everything that is switched on for a place: built-in alerts, the user's own and dangers. */
+    fun switchedOn(p: Place): List<MyAlert> =
+        Outlook.builtIn(p.rules) + (alerts() + dangers()).filter { it.on && it.appliesTo(p.id) }
+
+    /**
+     * Adds or replaces an alert. What it has said before is forgotten if it now means something else.
+     * Returns whether it is.
+     */
+    fun saveAlert(a: MyAlert): Boolean = synchronized(LOCK) {
+        val before = alert(a.id)
+        val all = saved()
         writeAlerts(if (all.any { it.id == a.id }) all.map { if (it.id == a.id) a else it } else all + a)
-        forgetTold { it.startsWith("told:${a.id}:") }
+        val new = before == null || !a.onlySoundsDifferent(before)
+        if (new) forget { it.startsWith("${a.id}:") }
+        new
     }
 
     fun removeAlert(id: String) = synchronized(LOCK) {
-        writeAlerts(alerts().filter { it.id != id })
-        forgetTold { it.startsWith("told:$id:") }
+        writeAlerts(saved().filter { it.id != id })
+        forget { it.startsWith("$id:") }
     }
 
     private fun writeAlerts(all: List<MyAlert>) =
@@ -75,9 +107,22 @@ class Store(context: Context) {
     fun told(alert: String, place: String) = Told.decode(prefs.getString("told:$alert:$place", null))
     fun saveTold(alert: String, place: String, t: Told) = prefs.edit().putString("told:$alert:$place", t.encode()).apply()
 
-    private fun forgetTold(which: (String) -> Boolean) {
+    fun risk(danger: String, place: String) = RiskState.decode(prefs.getString(riskKey(danger, place), null))
+
+    /** Reads, decides and writes in a single step, so that a check cannot undo a press on "Stop reminders". */
+    fun stepRisk(danger: String, place: String, step: (RiskState?) -> RiskStep): RiskStep = synchronized(LOCK) {
+        step(risk(danger, place)).also { prefs.edit().putString(riskKey(danger, place), it.state?.encode()).apply() }
+    }
+
+    /** No more reminders about the event that [key] is about at present. */
+    fun stopRisk(key: String) = synchronized(LOCK) {
+        RiskState.decode(prefs.getString(key, null))?.let { prefs.edit().putString(key, it.copy(stopped = true).encode()).apply() }
+    }
+
+    /** Forgets what was said by the alerts and at the places whose "alert:place" matches. */
+    private fun forget(matches: (String) -> Boolean) {
         val edit = prefs.edit()
-        prefs.all.keys.filter { it.startsWith("told:") && which(it) }.forEach { edit.remove(it) }
+        prefs.all.keys.filter { (it.startsWith("told:") || it.startsWith(RISK)) && matches(it.substringAfter(':')) }.forEach { edit.remove(it) }
         edit.apply()
     }
 
@@ -97,15 +142,18 @@ class Store(context: Context) {
         "weather:$id", JSONObject().put("at", w.fetchedMs).put("forecast", w.forecast).put("air", w.air).toString(),
     ).apply()
 
-    fun weather(id: String): RawWeather? = prefs.getString("weather:$id", null)?.let {
-        val o = JSONObject(it)
-        RawWeather(o.getLong("at"), o.getString("forecast"), if (o.has("air")) o.getString("air") else null)
+    fun weather(id: String): RawWeather? {
+        val saved = prefs.getString("weather:$id", null) ?: return null
+        READ[id]?.let { (text, weather) -> if (text === saved) return weather } // the screens ask at every touch
+        val o = JSONObject(saved)
+        return RawWeather(o.getLong("at"), o.getString("forecast"), if (o.has("air")) o.getString("air") else null)
+            .also { READ[id] = saved to it }
     }
 
-    /** Calls [changed] on the main thread whenever weather is stored, until the returned function is called. */
-    fun onNewWeather(changed: () -> Unit): () -> Unit {
+    /** Calls [changed] on the main thread whenever weather or reminders change, until the returned function is called. */
+    fun watch(changed: () -> Unit): () -> Unit {
         val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-            if (key?.startsWith("weather:") == true) changed()
+            if (key?.startsWith("weather:") == true || key?.startsWith(RISK) == true) changed()
         }
         prefs.registerOnSharedPreferenceChangeListener(listener) // Android itself would forget it; the result keeps it
         return { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
@@ -119,7 +167,16 @@ class Store(context: Context) {
         operator fun setValue(o: Any?, p: kotlin.reflect.KProperty<*>, v: T) = save(v)
     }
 
-    private companion object { val LOCK = Any() }
+    companion object {
+        private val LOCK = Any()
+        private val READ = ConcurrentHashMap<String, Pair<String, RawWeather>>()
+        private const val RISK = "risk:"
+
+        /** Names the reminders about one danger at one place, here and in the notification. */
+        fun riskKey(danger: String, place: String) = "$RISK$danger:$place"
+    }
 }
 
-class RawWeather(val fetchedMs: Long, val forecast: String, val air: String?)
+class RawWeather(val fetchedMs: Long, val forecast: String, val air: String?) {
+    val parsed: Forecast by lazy { OpenMeteo.parseForecast(forecast, air) }
+}

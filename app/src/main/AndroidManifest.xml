@@ -45,6 +45,7 @@
         </activity>
         <activity android:name=".ui.SearchActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".ui.PlaceActivity" android:exported="false" android:windowSoftInputMode="stateHidden|adjustResize" />
+        <activity android:name=".ui.ListenActivity" android:exported="false" />
         <activity android:name=".ui.MyAlertsActivity" android:exported="false" />
         <activity android:name=".ui.AlertActivity" android:exported="false" android:windowSoftInputMode="stateHidden|adjustResize" />
         <activity android:name=".ui.SettingsActivity" android:exported="false" />
@@ -59,6 +60,7 @@
             android:permission="android.permission.BIND_JOB_SERVICE" />
 
         <receiver android:name=".alerts.AlarmReceiver" android:exported="false" />
+        <receiver android:name=".alerts.StopReceiver" android:exported="false" />
         <receiver android:name=".alerts.SystemReceiver" android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />

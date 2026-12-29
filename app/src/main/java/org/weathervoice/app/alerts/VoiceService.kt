@@ -14,6 +14,7 @@ import java.util.concurrent.Executors
 class VoiceService : Service() {
     private val worker = Executors.newSingleThreadExecutor()
     @Volatile private var speaker: Speaker? = null
+    @Volatile private var newest = 0
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -29,6 +30,10 @@ class VoiceService : Service() {
             }
         }
         val action = intent?.action
+        if (action == SPEAK_NOW) { // replaces whatever the user had asked for before
+            newest = startId
+            Speaker.stopAnswer()
+        }
         val texts = Utterance.decode(intent?.getStringArrayExtra(TEXTS))
         worker.execute {
             try {
@@ -41,7 +46,7 @@ class VoiceService : Service() {
                         say(result.speech, asked = false)
                     }
                     SPEAK -> say(texts, asked = false)
-                    SPEAK_NOW -> say(texts, asked = true)
+                    SPEAK_NOW -> if (startId == newest) say(texts, asked = true)
                 }
             } catch (e: RuntimeException) {
                 Log.e(TAG, "Task $action failed", e)

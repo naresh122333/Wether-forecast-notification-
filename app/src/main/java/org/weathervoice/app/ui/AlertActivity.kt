@@ -9,33 +9,29 @@ import org.json.JSONObject
 import org.weathervoice.app.R
 import org.weathervoice.app.alerts.Checker
 import org.weathervoice.app.alerts.Messages
-import org.weathervoice.app.alerts.Scheduler
 import org.weathervoice.app.alerts.VoiceService
 import org.weathervoice.app.core.Condition
-import org.weathervoice.app.core.Event
+import org.weathervoice.app.core.Dangers
 import org.weathervoice.app.core.Measure
 import org.weathervoice.app.core.MyAlert
-import org.weathervoice.app.core.MyAlertRules
-import org.weathervoice.app.core.Place
 import org.weathervoice.app.core.Sky
 import org.weathervoice.app.data.Weather
-import java.time.Instant
-import java.time.ZoneOffset
-import java.time.format.DateTimeFormatter
 import java.util.UUID
 
-/** One of the user's own alerts. Every change is saved at once; without a condition there is nothing to keep. */
+/** One of the user's own alerts or a danger. Every change is saved at once; without a condition there is nothing to keep. */
 class AlertActivity : BaseActivity() {
     private lateinit var alert: MyAlert
     private var expected: TextView? = null
-    private var stopWatching = {}
     private val fetched = HashSet<Measure>()
+
+    /** Of a ready-made danger, only the trigger value can be changed. */
+    private val readyMade get() = Dangers.isReadyMade(alert.id)
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
         alert = state?.getString(DRAFT)?.let { MyAlert.from(JSONObject(it)) }
             ?: intent.getStringExtra(ID)?.let(store::alert)
-            ?: MyAlert(UUID.randomUUID().toString())
+            ?: UUID.randomUUID().toString().let { if (intent.getBooleanExtra(MyAlertsActivity.RISK, false)) Dangers.own(it) else MyAlert(it) }
         draw()
     }
 
@@ -44,21 +40,15 @@ class AlertActivity : BaseActivity() {
         state.putString(DRAFT, alert.toJson().toString())
     }
 
-    override fun onResume() {
-        super.onResume()
-        stopWatching = store.onNewWeather { expected?.text = expectedText() }
-    }
+    override fun onNewWeather() { expected?.text = expectedText() }
 
-    override fun onPause() {
-        stopWatching()
-        super.onPause()
-    }
+    /** When the chosen weather comes next, which shows whether the alert makes sense. */
+    private fun expectedText() = next(alert) ?: getString(R.string.no_match)
 
     /** [redraw] only where the change shows or hides something, so that typing and plus and minus stay smooth. */
     private fun change(redraw: Boolean = true, how: (MyAlert) -> MyAlert) {
         alert = how(alert)
-        if (alert.conditions.isEmpty()) store.removeAlert(alert.id) else store.saveAlert(alert)
-        Scheduler.scheduleNext(this)
+        save(alert)
         fetchWhatIsMissing()
         if (redraw) draw() else expected?.text = expectedText()
     }
@@ -66,12 +56,18 @@ class AlertActivity : BaseActivity() {
     private fun changeCondition(i: Int, redraw: Boolean = true, how: (Condition) -> Condition) =
         change(redraw) { a -> a.copy(conditions = a.conditions.mapIndexed { n, c -> if (n == i) how(c) else c }) }
 
-    private fun draw() = screen(getString(if (alert.conditions.isEmpty()) R.string.new_alert else R.string.my_alert), back = true) {
+    private fun heading() = when {
+        alert.conditions.isNotEmpty() -> Messages.title(alert)
+        alert.highRisk -> R.string.new_danger
+        else -> R.string.new_alert
+    }
+
+    private fun draw() = screen(getString(heading()), back = true) {
         card {
             addView(label(getString(R.string.conditions), bold = true))
             if (alert.conditions.isEmpty()) addView(label(getString(R.string.need_condition), soft = true))
             alert.conditions.forEachIndexed { i, c -> addView(condition(i, c)) }
-            addView(textButton(getString(R.string.add_condition)) { addCondition() })
+            if (!readyMade) addView(textButton(getString(R.string.add_condition)) { addCondition() })
             if (alert.conditions.size > 1) {
                 addView(choices(listOf(getString(R.string.match_all), getString(R.string.match_any)), if (alert.all) 0 else 1) { i ->
                     change(redraw = false) { it.copy(all = i == 0) }
@@ -91,26 +87,35 @@ class AlertActivity : BaseActivity() {
                 change(redraw = false) { it.copy(placeId = places.getOrNull(i - 1)?.id) }
             })
         }
-        card { moments() }
+        card { if (alert.highRisk) reminders() else moments() }
         card {
             addView(label(getString(R.string.my_message), 14f, soft = true))
             addView(textField(alert.message, R.string.my_message_hint) { text -> change(redraw = false) { it.copy(message = text) } })
         }
         card {
-            addView(toggle(getString(R.string.important), getString(R.string.important_desc), alert.important) { on ->
+            addView(toggle(getString(R.string.aloud), null, alert.aloud) { on -> change(redraw = false) { it.copy(aloud = on) } })
+            if (!alert.highRisk) addView(toggle(getString(R.string.important), getString(R.string.important_desc), alert.important) { on ->
                 change(redraw = false) { it.copy(important = on) }
             })
         }
         wide(button(getString(R.string.hear_example), primary = false) { example() }, top = 16)
-        if (alert.conditions.isNotEmpty()) {
+        if (alert.conditions.isNotEmpty() && !readyMade) {
             wide(textButton(getString(R.string.delete_alert), R.color.danger) {
                 confirm(getString(R.string.delete_alert_confirm)) {
-                    store.removeAlert(alert.id)
-                    Scheduler.scheduleNext(this@AlertActivity)
+                    save(alert.copy(conditions = emptyList()))
                     finish()
                 }
             }, top = 20)
         }
+    }
+
+    private fun LinearLayout.reminders() {
+        addView(label(getString(R.string.remind_every), bold = true))
+        addView(stepper(getString(R.string.lead), alert.hoursBefore, 1..24, 1) { v -> change(redraw = false) { it.copy(hoursBefore = v) } })
+        val every = listOf(30, 60)
+        addView(choices(listOf(getString(R.string.every_30), getString(R.string.every_60)), every.indexOf(alert.everyMinutes)) { i ->
+            change(redraw = false) { it.copy(everyMinutes = every[i]) }
+        })
     }
 
     private fun LinearLayout.moments() {
@@ -135,6 +140,13 @@ class AlertActivity : BaseActivity() {
     private fun condition(i: Int, c: Condition): View = column {
         setPadding(0, dp(6), 0, dp(6))
         val name = getString(Messages.measure(c.measure))
+        if (readyMade) {
+            if (c.measure == Measure.WEATHER) addView(label(Messages.skies(context, c.skies)))
+            else addView(stepper("$name · ${getString(if (c.above) R.string.above else R.string.below)}", c.value, c.measure.range, c.measure.step) { v ->
+                changeCondition(i, redraw = false) { it.copy(value = v) }
+            })
+            return@column
+        }
         val remove = textButton("✕", R.color.ink_soft) {
             change { a -> a.copy(conditions = a.conditions.filterIndexed { n, _ -> n != i }) }
         }.apply { contentDescription = getString(R.string.remove_time, name) }
@@ -184,29 +196,7 @@ class AlertActivity : BaseActivity() {
             .show()
     }
 
-    /** When the chosen weather comes next, which shows whether the alert makes sense. */
-    private fun expectedText(): String {
-        val now = System.currentTimeMillis() / 1000
-        val next = store.places().filter { alert.appliesTo(it.id) }.mapNotNull { p ->
-            val f = Weather.cached(store, p.id, Checker.USABLE_AGE_MS) ?: return@mapNotNull null
-            MyAlertRules.events(alert, f, now).firstOrNull()?.let { Triple(it, f.offsetSeconds, p) }
-        }.minByOrNull { it.first.start } ?: return getString(R.string.no_match)
-        return getString(R.string.next_match, span(next.first, next.second, next.third))
-    }
-
-    private fun span(e: Event, offset: Int, p: Place): String {
-        fun day(t: Long) = Instant.ofEpochSecond(t).atOffset(ZoneOffset.ofTotalSeconds(offset))
-            .format(DateTimeFormatter.ofPattern("EEEE", store.language.locale))
-        val from = "${day(e.start)} ${Messages.clock(this, e.start, offset)}"
-        val to = when {
-            e.open -> "…"
-            day(e.end) == day(e.start) -> Messages.clock(this, e.end, offset)
-            else -> "${day(e.end)} ${Messages.clock(this, e.end, offset)}"
-        }
-        return "$from – $to, ${Messages.name(this, p)}"
-    }
-
-    /** Humidity is new in this version, and air quality is only downloaded for alerts that use it. */
+    /** Air quality is only downloaded for places with an alert that uses it. */
     private fun fetchWhatIsMissing() {
         val needed = listOf(Measure.HUMIDITY, Measure.AIR).filter { alert.uses(it) && it !in fetched }
         if (needed.isEmpty()) return
@@ -216,7 +206,7 @@ class AlertActivity : BaseActivity() {
         }
         if (places.isEmpty()) return
         fetched += needed
-        background({ Weather.upToDate(store, places, 0) }) { } // the screen hears of it through onNewWeather
+        background({ Weather.upToDate(store, places, 0) }) { } // the screen is told by onNewWeather
     }
 
     private fun example() {
