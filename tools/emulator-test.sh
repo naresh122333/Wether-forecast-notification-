@@ -248,7 +248,7 @@ trap save_results EXIT
 echo "Android API $API, part: $PART"
 adb install -r -g app/build/outputs/apk/debug/app-debug.apk
 adb install -r -g app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
-adb logcat -G 8M; adb logcat -c
+adb logcat -G 8M; adb logcat -c || true
 adb emu geo fix 78.46 17.38
 # A slow emulator's own launcher may stop responding and cover the app with a message about it.
 adb shell settings put global hide_error_dialogs 1
