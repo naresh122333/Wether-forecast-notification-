@@ -74,10 +74,11 @@ class Speaker(private val context: Context) {
                     if (SystemClock.elapsedRealtime() >= deadline) return false
                     SystemClock.sleep(3000)
                 }
-                Gate.SPEAK, Gate.SPEAK_LOUD -> when (play(tts, if (native) u.text else u.english, gate == Gate.SPEAK_LOUD)) {
+                Gate.SPEAK, Gate.SPEAK_LOUD -> when (play(tts, (if (native) u.text else u.english).replace('\u00A0', ' '), gate == Gate.SPEAK_LOUD)) {
                     Played.DONE -> return true
                     Played.CALL_STARTED -> Unit // go round again and wait for it to end
                     Played.FAILED -> {
+                        if (cancelled.get()) return false
                         // An online voice without a connection, or one still downloading: English beats silence.
                         if (!native || Voices.use(tts, Lang.ENGLISH) == Voices.Fit.NONE) return false
                         native = false

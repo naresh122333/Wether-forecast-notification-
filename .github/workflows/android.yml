@@ -75,8 +75,8 @@ jobs:
           cores: ${{ env.CORES }}
           disable-animations: true
           script: ./tools/emulator-test.sh ${{ matrix.part }}
-      - name: Pictures, if the commit message asks for them
-        if: always() && contains(github.event.head_commit.message, '[pictures]')
+      - name: Pictures, if the commit message asks for them or when started by hand
+        if: always() && (inputs.parts || contains(github.event.head_commit.message, '[pictures]'))
         run: for f in build/phone/screens/*.jpg; do [ -f "$f" ] && base64 -w 3000 "$f" | sed "s/^/PIC $(basename "$f") /"; done; true
       - uses: actions/upload-artifact@v6
         if: always()

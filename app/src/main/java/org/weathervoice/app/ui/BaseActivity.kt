@@ -44,6 +44,7 @@ abstract class BaseActivity : Activity() {
     protected val store by lazy { Store(this) }
     private lateinit var shownLanguage: Lang
     private var stopWatching = {}
+    private val redraw = Runnable { onNewWeather() }
 
     override fun attachBaseContext(base: Context) {
         shownLanguage = Store(base).language
@@ -53,12 +54,14 @@ abstract class BaseActivity : Activity() {
     override fun onResume() {
         super.onResume()
         // Before a screen first draws itself, so that it misses nothing: a check may bring weather at any moment.
-        stopWatching = store.watch(::onNewWeather)
+        // A check changes several things in a row, for which one drawing will do.
+        stopWatching = store.watch { window.decorView.run { removeCallbacks(redraw); postDelayed(redraw, 150) } }
         if (store.language != shownLanguage) recreate()
     }
 
     override fun onPause() {
         stopWatching()
+        window.decorView.removeCallbacks(redraw)
         super.onPause()
     }
 

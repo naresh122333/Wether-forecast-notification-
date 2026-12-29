@@ -378,7 +378,7 @@ class PhoneTest {
         assertTrue("the button goes, too", device.wait(Until.gone(By.text("Stop")), 5000))
         tap("Next 7 days")
         find(By.text("Tomorrow"), "tomorrow")
-        find(By.text(Pattern.compile("(?i)High risk: Temperature up to 46 degrees, from 12 pm to 4 pm\\.")), "the heat of tomorrow")
+        find(By.text(Pattern.compile("(?i)High risk: Temperature up to 46 degrees, from 12.pm to 4.pm\\.")), "the heat of tomorrow")
         find(By.text("Nothing else is expected so far."), "the end")
         waitFor("reading begins") { Speaker.isSpeaking }
         picture("listen")
@@ -428,7 +428,9 @@ class PhoneTest {
         fakeWeek()
         for (p in store.places()) Weather.refresh(store, p)
         store.language = Lang.MALAYALAM // its words are the longest
-        show(MainActivity::class.java, null, "home-malayalam", "വരാനിരിക്കുന്ന കാലാവസ്ഥ കേൾക്കുക")
+        show(MainActivity::class.java, null, "home-malayalam", "Guntur")
+        scrollTo("വരാനിരിക്കുന്ന കാലാവസ്ഥ കേൾക്കുക")
+        picture("home-malayalam-buttons")
         store.language = Lang.TELUGU
         show(MyAlertsActivity::class.java, null, "risk-telugu", "ప్రమాదకర వాతావరణం", risk = true)
         show(ListenActivity::class.java, "p", "listen-today-telugu", "రాబోయే 7 రోజులు")
@@ -505,7 +507,9 @@ class PhoneTest {
         assertTrue(said.text, said.text.endsWith(": thunderstorms, temperature up to 43 degrees."))
         assertEquals("nothing is repeated", 0, Checker.run(app, 0).speech.size)
 
+        Thread.sleep(1000) // the list draws the new weather, and a tap in that moment is lost
         tap("Take the clothes in")
+        find(By.text("Which weather"), "the alert")
         scrollTo("Delete this alert")
         tap("Delete this alert")
         tap("OK")
@@ -559,10 +563,10 @@ class PhoneTest {
         }
         assertEquals(
             listOf(
-                "guntur, today: thunderstorms, chance of rain 80 percent, from 1 pm to 4 pm. high risk: thunderstorms, from 1 pm to 4 pm.",
+                "guntur, today: high risk: thunderstorms, from 1 pm to 4 pm. chance of rain 80 percent, from 1 pm to 4 pm.",
                 "tomorrow: high risk: thunderstorms, from 11 pm.",
             ),
-            Messages.outlook(app, Lang.ENGLISH, p, Store(app).switchedOn(p), f, now, 2).map { it.text.lowercase() },
+            Messages.outlook(app, Lang.ENGLISH, p, Store(app).switchedOn(p), f, now, 2).map { it.text.lowercase().replace('\u00A0', ' ') },
         )
     }
 

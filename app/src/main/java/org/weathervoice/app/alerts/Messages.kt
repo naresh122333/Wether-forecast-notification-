@@ -214,8 +214,10 @@ object Messages {
         return describe(c, a, e.hours.filter { it.time + 3600 > from && it.time < from + 12 * 3600 }.ifEmpty { e.hours })
     }
 
-    private fun describe(c: Context, a: MyAlert, hours: List<Hour>) =
-        a.conditions.filter { x -> hours.any(x::holds) }.joinToString(", ") { describe(c, it, hours) }
+    private fun describe(c: Context, a: MyAlert, hours: List<Hour>) = parts(c, a, hours).joinToString(", ")
+
+    private fun parts(c: Context, a: MyAlert, hours: List<Hour>) =
+        a.conditions.filter { x -> hours.any(x::holds) }.map { describe(c, it, hours) }
 
     private fun describe(c: Context, x: Condition, hours: List<Hour>): String {
         val values = hours.filter(x::holds).map(x.measure::of)
@@ -238,21 +240,25 @@ object Messages {
     /** One alert's weather on one day. */
     data class Line(val text: String, val risk: Boolean)
 
-    /** In order of time. What a danger says need not be said again by another alert. */
+    /** In order of time and dangers first. What several alerts have to say about the same hours is said once. */
     fun lines(c: Context, day: OutlookDay, offsetSeconds: Int): List<Line> {
-        val all = day.spans.map { s ->
-            val what = describe(c, s.alert, s.hours).replaceFirstChar { it.uppercase() }
-            val from = s.from?.let { clock(c, it, offsetSeconds) }
-            val to = s.to?.let { clock(c, it, offsetSeconds) }
-            val text = when {
-                from != null && to != null -> c.getString(R.string.span_times, what, from, to)
-                from != null -> c.getString(R.string.span_from, what, from)
-                to != null -> c.getString(R.string.span_until, what, to)
-                else -> c.getString(R.string.span_all_day, what)
+        val said = HashSet<Triple<Long?, Long?, String>>()
+        return day.spans.sortedWith(compareBy({ it.from ?: 0 }, { !it.alert.highRisk }))
+            .groupBy { Triple(it.from, it.to, it.alert.highRisk) }.mapNotNull { (key, spans) ->
+                val (begin, end, risk) = key
+                val what = spans.flatMap { parts(c, it.alert, it.hours) }.filter { said.add(Triple(begin, end, it)) }
+                    .joinToString(", ").replaceFirstChar { it.uppercase() }
+                val from = begin?.let { clock(c, it, offsetSeconds) }
+                val to = end?.let { clock(c, it, offsetSeconds) }
+                val text = when {
+                    what.isEmpty() -> return@mapNotNull null
+                    from != null && to != null -> c.getString(R.string.span_times, what, from, to)
+                    from != null -> c.getString(R.string.span_from, what, from)
+                    to != null -> c.getString(R.string.span_until, what, to)
+                    else -> c.getString(R.string.span_all_day, what)
+                }
+                Line(text, risk)
             }
-            Line(text, s.alert.highRisk)
-        }.distinct()
-        return all.filter { it.risk || it.copy(risk = true) !in all }
     }
 
     fun dayName(c: Context, epochDay: Long, today: Long): String = when (epochDay) {
@@ -290,7 +296,8 @@ object Messages {
         val t = at(time, offsetSeconds)
         val short = DateTimeFormatterBuilder.getLocalizedDateTimePattern(null, FormatStyle.SHORT, IsoChronology.INSTANCE, locale(c))
         val pattern = if (t.minute == 0 && 'a' in short) short.replace(Regex("\\W?mm"), "").replace("hh", "h") else short
-        return t.format(DateTimeFormatter.ofPattern(pattern, locale(c))).replace('\u202F', ' ') // an unusual space to a voice
+        // In one piece on the screen. The Speaker turns these spaces into usual ones.
+        return t.format(DateTimeFormatter.ofPattern(pattern, locale(c))).replace(' ', '\u00A0').replace('\u202F', '\u00A0')
     }
 
     /** With the day of the week, unless it is today. */
