@@ -411,7 +411,7 @@ class PhoneTest {
         assertEquals(100, store.speedPercent)
     }
 
-    /** Turning the phone rebuilds the page, too. */
+    /** Turning the phone rebuilds the page, too, which once crashed the app and once changed what was chosen. */
     @Test fun turningThePhoneChangesNoAlert() {
         val store = Store(app)
         store.withoutDangers()
@@ -419,20 +419,30 @@ class PhoneTest {
         store.add(Place("q", "Home village", 17.1, 81.2, rules = silentRules))
         val conditions = listOf(Condition(Measure.GUST, above = false), Condition(Measure.UV))
         val alerts = listOf(
-            MyAlert("mine", placeId = "q", conditions = conditions, all = false),
+            MyAlert("mine", placeId = "q", conditions = conditions, all = false, message = "Close the windows"),
             store.dangers().first().copy(placeId = "p", everyMinutes = 30),
         )
         alerts.forEach { store.saveAlert(it) }
+        fun turn() {
+            device.setOrientationLeft()
+            Thread.sleep(3000)
+            device.setOrientationNatural()
+            Thread.sleep(3000)
+        }
         try {
             for (a in alerts) {
                 open(AlertActivity::class.java, a.id)
                 find(By.text("Which weather"), "the alert")
-                device.setOrientationLeft()
-                Thread.sleep(3000)
-                device.setOrientationNatural()
-                Thread.sleep(3000)
+                turn()
+                find(By.text("Which weather"), "the alert after turning")
                 Log.i(TAG, "After turning the phone: ${store.alert(a.id)}")
             }
+            val place = store.place("p")
+            open(PlaceActivity::class.java, "p")
+            find(By.text("Read the forecast now"), "the place")
+            turn()
+            find(By.text("Read the forecast now"), "the place after turning")
+            assertEquals(place, store.place("p"))
         } finally {
             device.setOrientationNatural()
             device.unfreezeRotation()

@@ -3,4 +3,5 @@
     <item name="scroll" type="id" />
     <item name="search_field" type="id" />
     <item name="text_field" type="id" />
+    <item name="text_title" type="id" />
 </resources>

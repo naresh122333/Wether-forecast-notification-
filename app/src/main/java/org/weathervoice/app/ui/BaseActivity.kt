@@ -233,7 +233,7 @@ abstract class BaseActivity : Look() {
     }
 
     protected fun confirm(question: String, yes: () -> Unit) {
-        AlertDialog.Builder(this).setMessage(question)
+        AlertDialog.Builder(this).setMessage(whole(question))
             .setNegativeButton(getString(R.string.cancel), null)
             .setPositiveButton(getString(R.string.ok)) { _, _ -> yes() }
             .show()

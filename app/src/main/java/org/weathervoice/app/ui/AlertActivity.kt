@@ -40,7 +40,7 @@ class AlertActivity : BaseActivity() {
         state.putString(DRAFT, alert.toJson().toString())
     }
 
-    override fun onNewWeather() { expected?.text = expectedText() }
+    override fun onNewWeather() { expected?.text = whole(expectedText()) }
 
     /** When the chosen weather comes next, which shows whether the alert makes sense. */
     private fun expectedText() = next(alert) ?: noNext(alert)
@@ -50,7 +50,7 @@ class AlertActivity : BaseActivity() {
         alert = how(alert)
         save(alert)
         fetchWhatIsMissing()
-        if (redraw) draw() else expected?.text = expectedText()
+        if (redraw) draw() else expected?.text = whole(expectedText())
     }
 
     private fun changeCondition(i: Int, redraw: Boolean = true, how: (Condition) -> Condition) =
@@ -191,7 +191,7 @@ class AlertActivity : BaseActivity() {
 
     private fun chooseSkies(now: Set<Sky>, done: (Set<Sky>) -> Unit) {
         val chosen = now.toMutableSet()
-        val names = Sky.entries.map { Messages.skies(this, setOf(it)) }
+        val names = Sky.entries.map { whole(Messages.skies(this, setOf(it))) }
         AlertDialog.Builder(this).setTitle(getString(R.string.m_weather))
             .setMultiChoiceItems(names.toTypedArray(), BooleanArray(names.size) { Sky.entries[it] in now }) { _, i, on ->
                 if (on) chosen += Sky.entries[i] else chosen -= Sky.entries[i]

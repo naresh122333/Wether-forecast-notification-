@@ -5,6 +5,8 @@ import android.app.AlertDialog
 import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Rect
 import android.graphics.Typeface
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
@@ -15,7 +17,10 @@ import android.graphics.drawable.StateListDrawable
 import android.os.Build
 import android.text.Editable
 import android.text.InputType
+import android.text.SpannableString
+import android.text.TextPaint
 import android.text.TextWatcher
+import android.text.style.LineHeightSpan
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -75,11 +80,27 @@ abstract class Look : Activity() {
 
     protected fun label(text: CharSequence, size: Float = 16f, bold: Boolean = false, soft: Boolean = false, color: Int? = null): TextView =
         WholeWords(this).apply {
-            this.text = text
+            this.text = whole(text)
             textSize = size
             setTextColor(getColor(color ?: if (soft) R.color.ink_soft else R.color.ink))
             if (bold) typeface = Typeface.DEFAULT_BOLD
         }
+
+    /** Before Android 9, a line is only as high as Latin letters need, which cuts off the lower parts of Telugu or Malayalam ones. */
+    protected fun whole(text: CharSequence): CharSequence =
+        if (Build.VERSION.SDK_INT >= 28 || text.isEmpty()) text else SpannableString(text).apply { setSpan(WholeLetters, 0, length, 0) }
+
+    private object WholeLetters : LineHeightSpan.WithDensity {
+        override fun chooseHeight(text: CharSequence, start: Int, end: Int, top: Int, height: Int, line: Paint.FontMetricsInt, paint: TextPaint) {
+            val ink = Rect().also { paint.getTextBounds(text.toString(), start, end, it) }
+            line.top = minOf(line.top, ink.top)
+            line.ascent = minOf(line.ascent, ink.top)
+            line.descent = maxOf(line.descent, ink.bottom)
+            line.bottom = maxOf(line.bottom, ink.bottom)
+        }
+
+        override fun chooseHeight(text: CharSequence, start: Int, end: Int, top: Int, height: Int, line: Paint.FontMetricsInt) = Unit
+    }
 
     /** With large text, some words are longer than their line. Such a text becomes a little smaller, instead of breaking the word. */
     private class WholeWords(c: Context) : TextView(c) {
@@ -268,7 +289,7 @@ abstract class Look : Activity() {
     }
 
     private fun Button.plain(text: String, onClick: () -> Unit) {
-        this.text = text
+        this.text = whole(text)
         isAllCaps = false
         textSize = 16f
         stateListAnimator = null
@@ -384,10 +405,10 @@ abstract class Look : Activity() {
     }
 
     protected fun radio(name: String) = RadioButton(this).apply {
-        // The page is always drawn with the right choice. When it is rebuilt, Android would restore buttons
-        // by their id, which those of other groups share, and so change settings behind the user's back.
-        isSaveEnabled = false
-        text = name
+        // The page is always drawn with the right choice. When it is rebuilt, Android would give each button what
+        // anything else with the same id has saved, and so change settings behind the user's back or even crash.
+        isSaveFromParentEnabled = false // neither saved nor restored, whereas isSaveEnabled only prevents saving
+        text = whole(name)
         textSize = 16f
         minHeight = dp(48)
         setPadding(dp(8), 0, 0, 0)
@@ -416,9 +437,12 @@ abstract class Look : Activity() {
     /** Something to type in below its title, which is its name for screen readers. */
     protected fun LinearLayout.titled(title: String, res: Int, field: EditText) {
         field.id = R.id.text_field
-        field.isSaveEnabled = false // the page is always drawn with the right text
+        field.isSaveFromParentEnabled = false // the page is always drawn with the right text
         val heading = heading(title, res)
-        heading.getChildAt(heading.childCount - 1).labelFor = R.id.text_field
+        heading.getChildAt(heading.childCount - 1).run {
+            id = R.id.text_title // or labelFor makes one up, which another view may have
+            labelFor = R.id.text_field
+        }
         addView(heading)
         wide(field, top = 8)
     }
