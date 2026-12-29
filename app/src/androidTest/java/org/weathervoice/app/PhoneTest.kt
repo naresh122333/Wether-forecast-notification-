@@ -374,6 +374,50 @@ class PhoneTest {
         assertTrue(store.risk(Dangers.STORM, "p")!!.stopped)
     }
 
+    /** Choosing a language rebuilds the page, which must not mix up the choices on it. */
+    @Test fun languageInSettings() {
+        val store = Store(app)
+        open(SettingsActivity::class.java)
+        val chosen = listOf(Lang.TELUGU, Lang.ENGLISH, Lang.TAMIL, Lang.HINDI)
+        val got = chosen.map { lang ->
+            tap(lang.label)
+            Thread.sleep(3000)
+            Log.i(TAG, "Chose ${lang.label}, got ${store.language.label}, speed ${store.speedPercent}")
+            store.language
+        }
+        assertEquals(chosen, got)
+        assertEquals(100, store.speedPercent)
+    }
+
+    /** Turning the phone rebuilds the page, too. */
+    @Test fun turningThePhoneChangesNoAlert() {
+        val store = Store(app)
+        store.withoutDangers()
+        store.add(Place("p", "Guntur", 16.3, 80.4, rules = silentRules))
+        store.add(Place("q", "Home village", 17.1, 81.2, rules = silentRules))
+        val conditions = listOf(Condition(Measure.GUST, above = false), Condition(Measure.UV))
+        val alerts = listOf(
+            MyAlert("mine", placeId = "q", conditions = conditions, all = false),
+            store.dangers().first().copy(placeId = "p", everyMinutes = 30),
+        )
+        alerts.forEach { store.saveAlert(it) }
+        try {
+            for (a in alerts) {
+                open(AlertActivity::class.java, a.id)
+                find(By.text("Which weather"), "the alert")
+                device.setOrientationLeft()
+                Thread.sleep(3000)
+                device.setOrientationNatural()
+                Thread.sleep(3000)
+                Log.i(TAG, "After turning the phone: ${store.alert(a.id)}")
+            }
+        } finally {
+            device.setOrientationNatural()
+            device.unfreezeRotation()
+        }
+        assertEquals(alerts, alerts.map { store.alert(it.id) })
+    }
+
     /** What the user has switched on, with times, for today and for the week: written and read. */
     @Test fun listenToTheComingWeather() {
         fakeWeek()

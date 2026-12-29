@@ -11,6 +11,8 @@ on:
       parts:
         description: Parts of the phone tests to run
         default: '["open", "closed"]'
+      only:
+        description: Names of phone tests to run instead, in one part
 
 permissions:
   contents: read
@@ -74,7 +76,7 @@ jobs:
           profile: pixel_6
           cores: ${{ env.CORES }}
           disable-animations: true
-          script: ./tools/emulator-test.sh ${{ matrix.part }}
+          script: ./tools/emulator-test.sh ${{ inputs.only && format('only {0}', inputs.only) || matrix.part }}
       - name: Pictures, if the commit message asks for them or when started by hand
         if: always() && (inputs.parts || contains(github.event.head_commit.message, '[pictures]'))
         run: for f in build/phone/screens/*.jpg; do [ -f "$f" ] && base64 -w 3000 "$f" | sed "s/^/PIC $(basename "$f") /"; done; true

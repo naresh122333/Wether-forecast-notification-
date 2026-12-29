@@ -2,7 +2,8 @@
 # Tests the app on a running emulator: first inside the app (PhoneTest), then the part that
 # matters most and can only be seen from outside: alerts being spoken while the app is closed.
 # Every scenario runs even if an earlier one failed; the summary at the end lists the failures.
-# With "open" or "closed" it runs only that half, so that two emulators can share the work.
+# With "open" or "closed" it runs only that half, so that two emulators can share the work, and with
+# "only" just the tests of PhoneTest that are named after it.
 set -euo pipefail
 
 PART=${1:-all}
@@ -136,6 +137,7 @@ setup_steps() { notifications revoke; exact_alarms deny; battery_limits on; in_a
 
 inside() {
   in_app addingAPlaceByHand homeShowsWhatABackgroundCheckBrings myAlertByHand highRiskByHand listenToTheComingWeather \
+    languageInSettings turningThePhoneChangesNoAlert \
     dangerIsRepeatedUntilItIsCalledOff alertsOnceInTheChosenLanguage ownAlertSentences riskAndOutlookSentences screens \
     realServiceAnswers searchInEveryLanguage currentLocation quietRules
 }
@@ -285,8 +287,12 @@ open_part() { # the screens, and what needs a call or a restart
   scenario "alarm and regular check are back after a restart, without opening the app" restart
 }
 
-[ "$PART" = open ] || closed_part
-[ "$PART" = closed ] || open_part
+case "$PART" in
+  open) open_part ;;
+  closed) closed_part ;;
+  only) scenario "only ${*:2}" in_app "${@:2}" ;;
+  *) closed_part; open_part ;;
+esac
 
 echo
 if [ ${#FAILED[@]} -gt 0 ]; then printf 'FAILED: %s\n' "${FAILED[@]}"; exit 1; fi
