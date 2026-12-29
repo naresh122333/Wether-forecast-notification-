@@ -1,0 +1,5 @@
+<resources>
+    <string name="voice_from" formatted="false">മഴ ശബ്ദ മുന്നറിയിപ്പ് (%)</string>
+    <string name="short_rain">ശതമാനവും ഇടിമിന്നലും മാത്രം</string>
+    <string name="likely_rain">മഴയ്ക്ക് കൂടുതൽ സാധ്യത</string>
+</resources>

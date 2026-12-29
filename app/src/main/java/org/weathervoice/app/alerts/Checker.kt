@@ -9,6 +9,8 @@ import org.weathervoice.app.core.MyAlert
 import org.weathervoice.app.core.MyAlertRules
 import org.weathervoice.app.core.RiskRules
 import org.weathervoice.app.core.covers
+import org.weathervoice.app.core.highChance
+import org.weathervoice.app.core.readAloud
 import org.weathervoice.app.data.Store
 import org.weathervoice.app.data.Weather
 import java.time.LocalTime
@@ -87,13 +89,18 @@ object Checker {
 
             val ledger = store.ledger(place.id)
             for (alert in AlertRules.evaluate(forecast, rules, nowSec)) {
-                if (!ledger.shouldSend(alert, nowSec)) continue
-                ledger.record(alert, nowSec)
-                val aloud = rules.limit(alert.type).aloud
+                val high = alert.highChance(rules) && rules.rainVoiceAt > 1
+                if (!ledger.shouldSend(alert, nowSec, high)) continue
+                ledger.record(alert, nowSec, high)
+                val aloud = alert.readAloud(rules)
                 // One notification for the same weather, unless this one would be heard and the other not.
                 if (told.any { it.covers(alert.type) && (it.aloud || !aloud) && (it.highRisk || it.important || !alert.severe) }) continue
                 val said = Messages.alert(context, lang, place, alert, nowSec)
-                val kind = if (alert.severe) Notifier.Kind.SEVERE else Notifier.Kind.ALERT
+                val kind = when {
+                    alert.severe -> Notifier.Kind.SEVERE
+                    high -> Notifier.Kind.LIKELY
+                    else -> Notifier.Kind.ALERT
+                }
                 Notifier.show(context, "${alert.type}:${place.id}", kind, Messages.title(alert.type), said)
                 if (aloud) speech += said
             }

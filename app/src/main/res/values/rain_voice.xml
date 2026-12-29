@@ -1,0 +1,5 @@
+<resources>
+    <string name="voice_from" formatted="false">Speak rain from (%)</string>
+    <string name="short_rain">Only percentage and thunderstorm</string>
+    <string name="likely_rain">Likely rain</string>
+</resources>

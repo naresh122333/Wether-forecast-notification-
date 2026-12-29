@@ -222,7 +222,7 @@ abstract class BaseActivity : Activity() {
         var value = start
         val shown = label(Messages.num(value.toDouble()), 18f, bold = true).apply { gravity = Gravity.CENTER; minWidth = dp(44) }
         fun move(by: Int) {
-            value = (value + by).coerceIn(range)
+            value = if (range.first == 1 && step == 10 && value == 1 && by > 0) 10 else (value + by).coerceIn(range)
             shown.text = Messages.num(value.toDouble())
             change(value)
         }

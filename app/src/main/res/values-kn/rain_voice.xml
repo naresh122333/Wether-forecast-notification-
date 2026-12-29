@@ -1,0 +1,5 @@
+<resources>
+    <string name="voice_from" formatted="false">ಮಳೆ ಧ್ವನಿ ಎಚ್ಚರಿಕೆ (%)</string>
+    <string name="short_rain">ಶೇಕಡಾ ಮತ್ತು ಗುಡುಗು ಮಾತ್ರ</string>
+    <string name="likely_rain">ಮಳೆಯ ಸಾಧ್ಯತೆ ಹೆಚ್ಚು</string>
+</resources>

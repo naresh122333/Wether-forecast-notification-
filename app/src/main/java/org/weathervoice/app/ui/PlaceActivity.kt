@@ -64,7 +64,7 @@ class PlaceActivity : BaseActivity() {
                     store.clearLedger(placeId)
                 })
             }
-            limit(R.string.rain_storms, R.string.rain_min, r.rain, 10..100, 10) { rules, l -> rules.copy(rain = l) }
+            limit(R.string.rain_storms, R.string.rain_min, r.rain, 1..100, 10) { rules, l -> rules.copy(rain = l) }
             limit(R.string.heat, R.string.hot_above, r.hot, 15..55, 1) { rules, l -> rules.copy(hot = l) }
             limit(R.string.cold, R.string.cold_below, r.cold, -30..30, 1) { rules, l -> rules.copy(cold = l) }
             limit(R.string.wind, R.string.wind_above, r.wind, 10..150, 5) { rules, l -> rules.copy(wind = l) }
@@ -87,6 +87,16 @@ class PlaceActivity : BaseActivity() {
         if (l.on) {
             addView(stepper(getString(valueTitle), l.value, range, step) { set(now.copy(value = it)) })
             addView(toggle(getString(R.string.aloud), null, l.aloud) { set(now.copy(aloud = it)) })
+            if (title == R.string.rain_storms) {
+                val rules = store.place(placeId)?.rules ?: return@card
+                addView(stepper(getString(R.string.voice_from), rules.rainVoiceAt, 1..100, 10) { v ->
+                    save { it.copy(rainVoiceAt = v) }
+                    store.clearLedger(placeId)
+                })
+                addView(toggle(getString(R.string.short_rain), null, rules.shortRain) { on ->
+                    save { it.copy(shortRain = on) }
+                })
+            }
         }
     }
 

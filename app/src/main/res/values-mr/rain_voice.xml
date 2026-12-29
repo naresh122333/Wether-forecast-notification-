@@ -1,0 +1,5 @@
+<resources>
+    <string name="voice_from" formatted="false">पावसाचा आवाज इशारा (%)</string>
+    <string name="short_rain">फक्त टक्केवारी आणि वादळ</string>
+    <string name="likely_rain">पावसाची जास्त शक्यता</string>
+</resources>
