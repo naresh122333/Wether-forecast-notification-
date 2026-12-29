@@ -449,7 +449,7 @@ class PhoneTest {
         Speaker.stop()
         show(MyAlertsActivity::class.java, null, "alerts-telugu", "కొత్త హెచ్చరిక")
         show(AlertActivity::class.java, "mine", "alert-telugu", "ఏ వాతావరణం")
-        show(MainActivity::class.java, null, "home-telugu", "ప్రదేశాన్ని జోడించండి")
+        show(MainActivity::class.java, null, "home-telugu", "Guntur")
         show(PlaceActivity::class.java, "p", "place-telugu", "రోజువారీ వాతావరణ సూచన")
         if (Build.VERSION.SDK_INT >= 29) {
             store.language = Lang.TAMIL

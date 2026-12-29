@@ -121,6 +121,26 @@ class RiskTest {
         assertEquals("found by the open app within the three hours", t(14) + 60, RiskRules.next(storm, f, null, t(14)))
     }
 
+    @Test fun alarmsAloneBringEveryReminder() { // on a phone in deep sleep there may be no regular check
+        for (every in listOf(30, 60)) {
+            val a = storm.copy(everyMinutes = every)
+            var state: RiskState? = null
+            var now = t(8)
+            val said = ArrayList<Pair<Long, RiskWord>>()
+            while (true) {
+                now = RiskRules.next(a, forecast(16, 17, 40), state, now) ?: break
+                val r = RiskRules.step(a, forecast(16, 17, 40), state, now)
+                r.word?.let { said += now to it }
+                state = r.state
+            }
+            val first = (t(13)..t(18) step every * 60L).toList()
+            val second = (t(37)..t(41) step every * 60L).toList()
+            assertEquals(first + second, said.map { it.first })
+            assertEquals(2, said.count { it.second == RiskWord.FIRST })
+            assertEquals(listOf(t(18), t(41)), said.filter { it.second == RiskWord.OVER }.map { it.first })
+        }
+    }
+
     @Test fun oneNotificationForTheSameWeather() {
         val heat = Dangers.all.first { it.id == Dangers.HEAT }
         assertTrue(storm.covers(AlertType.STORM) && storm.covers(AlertType.RAIN))
