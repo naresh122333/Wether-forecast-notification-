@@ -232,7 +232,8 @@ object Messages {
 
     enum class Tone { NORMAL, RISK, NOTHING }
 
-    data class Line(val text: String, val tone: Tone)
+    /** [fact] is what the line is mainly about, if it is about some weather that comes. */
+    data class Line(val text: String, val tone: Tone, val fact: Fact? = null)
 
     /** A day, several in a row that bring nothing, or the whole time, with what there is to say about it. */
     data class Section(val title: String, val lines: List<Line>)
@@ -262,7 +263,7 @@ object Messages {
             to != null -> c.getString(R.string.span_until, what, to)
             else -> c.getString(R.string.span_all_day, what)
         }
-        if (s.risk) Line("${c.getString(R.string.high_risk)}: $text", Tone.RISK) else Line(text, Tone.NORMAL)
+        if (s.risk) Line("${c.getString(R.string.high_risk)}: $text", Tone.RISK, s.facts[0]) else Line(text, Tone.NORMAL, s.facts[0])
     }
 
     /** "Heat, strong wind: nothing." The user's own alerts get a line each, because they can be long. */

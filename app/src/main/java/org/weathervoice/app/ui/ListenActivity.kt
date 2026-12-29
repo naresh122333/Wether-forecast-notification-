@@ -1,6 +1,7 @@
 package org.weathervoice.app.ui
 
 import android.os.Bundle
+import android.view.Gravity
 import android.widget.LinearLayout
 import org.weathervoice.app.R
 import org.weathervoice.app.alerts.Checker
@@ -45,27 +46,38 @@ class ListenActivity : BaseActivity() {
     private fun draw() = screen(getString(R.string.listen_title), back = true) {
         wide(label(getString(R.string.listen_intro), soft = true), top = 0)
         pair(
-            button(getString(R.string.today), primary = days == 1) { listen(1) },
-            button(getString(R.string.week), primary = days == WEEK) { listen(WEEK) },
+            button(getString(R.string.today), R.drawable.ic_listen, primary = days == 1) { listen(1) },
+            button(getString(R.string.week), R.drawable.ic_listen, primary = days == WEEK) { listen(WEEK) },
         )
-        if (Speaker.isSpeaking) wide(button(getString(R.string.action_stop), primary = false) { Speaker.stop() })
+        if (Speaker.isSpeaking) wide(button(getString(R.string.action_stop), R.drawable.ic_stop, primary = false) { Speaker.stop() })
         places().forEach { placeCard(it) }
     }
 
     private fun LinearLayout.placeCard(p: Place) = card {
-        addView(label(Messages.name(context, p), 18f, bold = true))
+        addView(heading(Messages.name(context, p), R.drawable.ic_place))
         val f = Weather.cached(store, p.id, Checker.USABLE_AGE_MS)
         if (f == null) {
             addView(label(getString(R.string.no_data), soft = true))
             return@card
         }
         for (section in Messages.outlook(context, store.switchedOn(p), f, System.currentTimeMillis() / 1000, days)) {
-            addView(label(section.title, 15f, bold = true).apply { setPadding(0, dp(12), 0, 0) })
-            for (line in section.lines) addView(label(line.text, soft = line.tone == Messages.Tone.NOTHING).apply {
-                setPadding(0, dp(4), 0, 0)
-                if (line.tone == Messages.Tone.RISK) setTextColor(getColor(R.color.danger))
-            })
+            divider()
+            wide(label(section.title, 15f, bold = true))
+            for (line in section.lines) wide(line(line), top = 6)
         }
+    }
+
+    /** What comes, with an icon for the kind of weather. Dangers stand out by a box of their own, not by colour alone. */
+    private fun line(line: Messages.Line) = row {
+        val risk = line.tone == Messages.Tone.RISK
+        gravity = Gravity.TOP
+        if (risk) boxed(R.color.danger_bg)
+        addView(when {
+            line.fact == null -> icon(R.drawable.ic_ok, R.color.ink_soft, 22)
+            else -> icon(WeatherLook.icon(line.fact), if (risk) R.color.danger else R.color.accent, 22)
+        })
+        space(12)
+        addView(label(line.text, soft = line.tone == Messages.Tone.NOTHING, color = R.color.danger.takeIf { risk }), weight())
     }
 
     private fun listen(count: Int) {

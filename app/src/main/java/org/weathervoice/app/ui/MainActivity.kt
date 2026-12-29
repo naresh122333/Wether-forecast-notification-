@@ -18,8 +18,6 @@ import org.weathervoice.app.core.RiskStep
 import org.weathervoice.app.data.Lang
 import org.weathervoice.app.data.Store
 import org.weathervoice.app.data.Weather
-import java.time.Instant
-import java.time.ZoneId
 
 class MainActivity : BaseActivity() {
     private var voiceMissing = false
@@ -59,40 +57,48 @@ class MainActivity : BaseActivity() {
             }.show()
     }
 
-    private fun draw() = screen(getString(R.string.app_name), back = false) {
+    private fun draw() {
         val places = store.places()
-        wide(waiting().apply { if (!refreshing) visibility = View.INVISIBLE }, top = 0) // always there, so that nothing moves
-        if (places.isEmpty()) {
-            card {
-                addView(label(getString(R.string.empty_title), 20f, bold = true))
-                addView(label(getString(R.string.empty_body), soft = true).apply { setPadding(0, dp(6), 0, dp(4)) })
-            }
-        } else {
-            val missing = Setup.missing(this@MainActivity, store, voiceMissing)
-            if (missing.isNotEmpty()) setupCard(missing)
-            places.forEach { dangerCards(it) }
-            places.forEach { placeCard(it) }
+        val action = if (places.isEmpty()) null else iconButton(R.drawable.ic_refresh, getString(R.string.refresh)) { refresh(force = true) }
+        screen(getString(R.string.app_name), back = false, action) {
+            wide(waiting().apply { if (!refreshing) visibility = View.INVISIBLE }, top = 0) // always there, so that nothing moves
+            if (places.isEmpty()) welcome() else home(places)
+            if (places.isNotEmpty()) wide(label(getString(R.string.auto_refresh), 13f, soft = true), top = 20)
+            wide(label(getString(R.string.attribution), 13f, soft = true).apply {
+                minHeight = dp(48)
+                setOnClickListener { Setup.open(this@MainActivity, Intent(Intent.ACTION_VIEW, Uri.parse("https://open-meteo.com/"))) }
+            }, top = 12)
         }
-        val addPlace = button(getString(R.string.add_place), primary = places.isEmpty()) { open(SearchActivity::class.java) }
-        val settings = button(getString(R.string.settings), primary = false) { open(SettingsActivity::class.java) }
-        if (places.isEmpty()) {
-            wide(addPlace, top = 16)
-        } else {
-            wide(button(getString(R.string.listen_title)) { open(ListenActivity::class.java) }, top = 16)
-            pair(
-                button(getString(R.string.my_alerts), primary = false) { open(MyAlertsActivity::class.java) },
-                button(getString(R.string.high_risk), primary = false) {
-                    startActivity(Intent(this@MainActivity, MyAlertsActivity::class.java).putExtra(MyAlertsActivity.RISK, true))
-                },
-            )
-            pair(addPlace, button(getString(R.string.refresh), primary = false) { refresh(force = true) })
+    }
+
+    private fun LinearLayout.welcome() {
+        sky(WeatherLook.sky(0, night = false)) {
+            addView(icon(R.drawable.wx_partly_day, null, 120))
+            wide(label(getString(R.string.empty_title), 24f, bold = true, color = R.color.on_sky), top = 8)
+            wide(label(getString(R.string.empty_body), color = R.color.on_sky_soft), top = 6)
         }
-        wide(settings)
-        if (places.isNotEmpty()) wide(label(getString(R.string.auto_refresh), 13f, soft = true), top = 20)
-        wide(label(getString(R.string.attribution), 13f, soft = true).apply {
-            minHeight = dp(48)
-            setOnClickListener { Setup.open(this@MainActivity, Intent(Intent.ACTION_VIEW, Uri.parse("https://open-meteo.com/"))) }
-        }, top = 20)
+        wide(button(getString(R.string.add_place), R.drawable.ic_add) { open(SearchActivity::class.java) }, top = 16)
+        wide(button(getString(R.string.settings), R.drawable.ic_settings, primary = false) { open(SettingsActivity::class.java) })
+    }
+
+    private fun LinearLayout.home(places: List<Place>) {
+        places.forEach { dangerCards(it) }
+        val missing = Setup.missing(this@MainActivity, store, voiceMissing)
+        if (missing.isNotEmpty()) setupCard(missing)
+        places.forEachIndexed { i, p ->
+            weatherCard(p, full = i == 0) { startActivity(Intent(this@MainActivity, PlaceActivity::class.java).putExtra(PlaceActivity.ID, p.id)) }
+        }
+        wide(button(getString(R.string.listen_title), R.drawable.ic_listen) { open(ListenActivity::class.java) }, top = 16)
+        pair(
+            tile(getString(R.string.my_alerts), R.drawable.ic_bell) { open(MyAlertsActivity::class.java) },
+            tile(getString(R.string.high_risk), R.drawable.ic_risk, Tint.DANGER) {
+                startActivity(Intent(this@MainActivity, MyAlertsActivity::class.java).putExtra(MyAlertsActivity.RISK, true))
+            },
+        )
+        pair(
+            tile(getString(R.string.add_place), R.drawable.ic_add) { open(SearchActivity::class.java) },
+            tile(getString(R.string.settings), R.drawable.ic_settings) { open(SettingsActivity::class.java) },
+        )
     }
 
     private fun open(screen: Class<*>) = startActivity(Intent(this, screen))
@@ -104,10 +110,14 @@ class MainActivity : BaseActivity() {
         for (danger in store.dangers()) {
             val event = RiskRules.active(danger, f, store.risk(danger.id, p.id), nowSec) ?: continue
             val said = Messages.risk(context, store.language, p, danger, RiskStep(null, event, null), f.offsetSeconds, nowSec)
-            card(R.color.danger_bg) {
-                addView(label(getString(Messages.title(danger)), 18f, bold = true).apply { setTextColor(getColor(R.color.danger)) })
-                addView(label(said.text))
-                addView(textButton(getString(R.string.stop_reminders)) {
+            card(R.color.danger_card) {
+                addView(row {
+                    addView(icon(WeatherLook.icon(danger), R.color.on_danger, 32))
+                    space(12)
+                    addView(label(getString(Messages.title(danger)), 20f, bold = true, color = R.color.on_danger), weight())
+                })
+                wide(label(said.text, color = R.color.on_danger), top = 6)
+                wide(outlined(getString(R.string.stop_reminders), R.color.on_danger, R.drawable.ic_silent) {
                     StopReceiver.stopReminders(context, Store.riskKey(danger.id, p.id)) // the card goes with the change in the store
                 })
             }
@@ -115,41 +125,17 @@ class MainActivity : BaseActivity() {
     }
 
     private fun LinearLayout.setupCard(steps: List<Setup.Step>) = card(R.color.warn_bg) {
-        addView(label(getString(R.string.setup_title), bold = true))
-        steps.forEach { s ->
-            addView(row {
-                addView(label(s.title, 15f), weight())
-                addView(textButton(getString(R.string.fix)) { s.fix() }.apply {
-                    contentDescription = "${getString(R.string.fix)}: ${s.title}"
-                })
-            })
-        }
-    }
-
-    private fun LinearLayout.placeCard(p: Place) = card(onClick = {
-        startActivity(Intent(this@MainActivity, PlaceActivity::class.java).putExtra(PlaceActivity.ID, p.id))
-    }) {
-        addView(label(Messages.name(this@MainActivity, p), 18f, bold = true))
-        val f = Weather.cached(store, p.id, 12 * 3600_000L)
-        val nowSec = System.currentTimeMillis() / 1000
-        val hour = f?.hourAt(nowSec)
-        if (f == null || hour == null || hour.temp.isNaN()) {
-            addView(label(getString(R.string.no_data), soft = true))
-            return@card
-        }
-        addView(row {
-            addView(label("${Messages.num(hour.temp)}°", 44f).apply { setPadding(0, 0, dp(16), 0) })
-            addView(column {
-                addView(label(getString(Messages.condition(hour.code)).replaceFirstChar { it.uppercase() }))
-                f.days.firstOrNull { it.epochDay == f.localEpochDay(nowSec) }?.let { d ->
-                    addView(label(getString(R.string.high_low, Messages.num(d.high), Messages.num(d.low)), 15f, soft = true))
-                    addView(label(getString(R.string.rain_chance, Messages.num(d.rainChance)), 15f, soft = true))
-                }
-            }, weight())
-        })
-        store.weather(p.id)?.let { w ->
-            val t = Instant.ofEpochMilli(w.fetchedMs).atZone(ZoneId.systemDefault())
-            addView(label(getString(R.string.updated, clock(t.hour * 60 + t.minute)), 13f, soft = true))
+        addView(heading(getString(R.string.setup_title), R.drawable.ic_fix, R.color.warn_ink))
+        for (s in steps) {
+            val fix = outlined(getString(R.string.fix), R.color.warn_ink) { s.fix() }
+            fix.contentDescription = "${getString(R.string.fix)}: ${s.title}"
+            if (enlarged) {
+                wide(label(s.title))
+                wide(fix, top = 8)
+            } else wide(row {
+                addView(label(s.title).apply { setPadding(0, 0, dp(12), 0) }, weight())
+                addView(fix)
+            }, top = 8)
         }
     }
 

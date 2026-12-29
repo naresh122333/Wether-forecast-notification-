@@ -136,8 +136,12 @@ class PhoneTest {
         throw AssertionError("Never held still: $name")
     }
 
-    /** Dialog buttons are in capitals on some versions. */
-    private fun tap(text: String) = click(By.text(Pattern.compile(Pattern.quote(text), Pattern.CASE_INSENSITIVE)), text)
+    /** Dialog buttons are in capitals on some versions. A button further down is looked for, as a person does. */
+    private fun tap(text: String) {
+        val what = By.text(Pattern.compile(Pattern.quote(text), Pattern.CASE_INSENSITIVE))
+        if (device.wait(Until.hasObject(what), 3_000) != true && device.hasObject(page)) scrollTo(text)
+        click(what, text)
+    }
 
     /** As a person does: again if nothing has happened, because the app ignores a tap while things are moving. */
     private fun tapFor(text: String, result: BySelector, name: String) {
@@ -165,12 +169,15 @@ class PhoneTest {
     /** Finds a text that may be further down. The spaces in times are special ones, which look the same. */
     private fun findBelow(text: String, name: String) {
         val what = By.text(Pattern.compile(Pattern.quote(text).replace(" ", "\\E\\h\\Q")))
-        if (!device.hasObject(what)) UiScrollable(UiSelector().scrollable(true)).scrollToEnd(5)
+        repeat(12) { if (!device.hasObject(what) && device.hasObject(page)) scroll().scrollForward() }
         find(what, name)
     }
 
+    private val page = By.pkg(app.packageName).scrollable(true)
+    private fun scroll() = UiScrollable(UiSelector().packageName(app.packageName).scrollable(true))
+
     private fun scrollTo(text: String) {
-        UiScrollable(UiSelector().scrollable(true)).scrollIntoView(UiSelector().text(text))
+        scroll().scrollIntoView(UiSelector().text(text))
     }
 
     /** Half size, which is plenty for looking at. */
@@ -246,8 +253,12 @@ class PhoneTest {
         click(result, "a result in Telangana")
         find(todaysWeather, "today's weather")
         picture("home-real")
+        click(By.desc("Refresh"), "refresh button")
+        find(todaysWeather, "today's weather again")
 
-        tapFor("Hyderabad", By.text("Daily forecast"), "the place's settings")
+        tapFor("Hyderabad", By.text("Read the forecast now"), "the place's page")
+        find(By.text("Next 7 days"), "the days to come")
+        picture("place-real")
         tap("Add a time")
         click(By.desc("9"), "nine on the clock")
         picture("clock")
@@ -261,7 +272,7 @@ class PhoneTest {
         tap("Strong sun (UV)")
         click(By.desc("More: UV index above"), "plus button")
         find(By.text("9"), "the new limit")
-        picture("place-real")
+        picture("place-real-end")
         val rules = Store(app).places().single().rules
         assertEquals(Rules().copy(dailyTimes = listOf(9 * 60), uv = Limit(true, 9)), rules)
     }
@@ -454,7 +465,7 @@ class PhoneTest {
         findBelow("Nothing.", "days that bring nothing")
         findBelow("Strong wind, very heavy rain: nothing.", "chosen weather that does not come")
         picture("listen-end")
-        if (device.hasObject(By.scrollable(true))) UiScrollable(UiSelector().scrollable(true)).scrollToBeginning(5)
+        if (device.hasObject(page)) scroll().scrollToBeginning(5)
         click(By.clazz(Button::class.java).text("Next 7 days"), "the button, not the heading")
         waitFor("reading begins") { Speaker.isSpeaking }
         device.pressBack()
@@ -480,6 +491,30 @@ class PhoneTest {
         fakeWeather()
         assertNotNull(Weather.refresh(store, store.place("p")!!)) // as a background check does
         find(By.textContains("43°"), "the weather, without touching the screen")
+        find(By.desc(Pattern.compile("\\d+\\h[AaPp][Mm]: Thunderstorms, 43°, Rain 70%")), "the storm among the next hours")
+    }
+
+    /** A background check may bring weather at any moment, also while a name is being typed. */
+    @Test fun newWeatherDoesNotDisturbTyping() {
+        fakeWeather()
+        val store = Store(app)
+        store.withoutDangers()
+        store.add(Place("p", "Guntur", 16.3, 80.4, rules = silentRules))
+        assertNotNull(Weather.refresh(store, store.place("p")!!))
+        open(PlaceActivity::class.java, "p")
+        find(By.text("43°"), "the weather")
+        scroll().scrollIntoView(UiSelector().className(EditText::class.java))
+        click(By.clazz(EditText::class.java), "the name")
+        type("Grandmother", "the name")
+        fake(System.currentTimeMillis() / 1000 / 3600 * 3600, 12, temp = { 21 }, chance = { 10 }, code = { 2 })
+        assertNotNull(Weather.refresh(store, store.place("p")!!))
+        Thread.sleep(1500)
+        val field = find(By.clazz(EditText::class.java), "the name")
+        assertEquals("Grandmother", field.text)
+        assertTrue("still being typed", field.isFocused)
+        assertEquals("Grandmother", store.place("p")!!.name)
+        scroll().scrollToBeginning(5)
+        find(By.text("21°"), "the new weather above")
     }
 
     @Test fun screens() {
@@ -489,7 +524,9 @@ class PhoneTest {
         store.add(Place("p", "Guntur", 16.3, 80.4))
         store.add(Place("q", "Home village", 17.1, 81.2))
         show(MainActivity::class.java, null, "home", "43")
-        show(PlaceActivity::class.java, "p", "place", "Daily forecast")
+        show(PlaceActivity::class.java, "p", "place", "Next 7 days")
+        scrollTo("Strong wind")
+        picture("place-settings")
         show(SettingsActivity::class.java, null, "settings", "Read alerts aloud")
         store.saveAlert(MyAlert(
             "mine", placeId = "p", message = "బట్టలు లోపలికి తీసుకురండి", atStart = true, eveningBefore = true,
@@ -511,13 +548,16 @@ class PhoneTest {
         show(MyAlertsActivity::class.java, null, "alerts-telugu", "కొత్త హెచ్చరిక")
         show(AlertActivity::class.java, "mine", "alert-telugu", "ఏ వాతావరణం")
         show(MainActivity::class.java, null, "home-telugu", "Guntur")
-        show(PlaceActivity::class.java, "p", "place-telugu", "రోజువారీ వాతావరణ సూచన")
+        show(PlaceActivity::class.java, "p", "place-telugu", "రాబోయే 7 రోజులు")
+        scrollTo("బలమైన గాలి")
+        picture("place-telugu-settings")
+        show(SettingsActivity::class.java, null, "settings-telugu", "సెట్టింగ్‌లు")
         if (Build.VERSION.SDK_INT >= 29) {
             store.language = Lang.TAMIL
             shell("cmd uimode night yes")
             shell("settings put system font_scale 1.3")
             try {
-                show(PlaceActivity::class.java, "p", "place-tamil-dark-large", "தினசரி முன்னறிவிப்பு")
+                show(PlaceActivity::class.java, "p", "place-tamil-dark-large", "அடுத்த 7 நாட்கள்")
                 show(AlertActivity::class.java, "mine", "alert-tamil-dark-large", "எந்த வானிலை")
                 show(AlertActivity::class.java, Dangers.HEAT, "risk-tamil-dark-large", "எந்த வானிலை")
                 show(MainActivity::class.java, null, "home-tamil-dark-large", "Guntur")

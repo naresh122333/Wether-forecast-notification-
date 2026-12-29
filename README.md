@@ -17,6 +17,8 @@ language, even when the app is closed.
 - **Languages:** English, Hindi, Telugu, Tamil, Kannada, Malayalam, Marathi, Bengali, for both text and voice.
 - **Quiet rules:** quiet hours (10 pm to 6 am unless changed), silent and Do Not Disturb, and never during a call.
   Severe alerts can override the first two.
+- **At a glance:** each place shows its weather on a picture of the sky, with the next hours and the next 7 days. Light and
+  dark, with room for text at double size.
 - **Private:** no account and no server. Settings stay on the phone.
 
 Alerts come from forecasts. They are not official warnings.
@@ -38,7 +40,7 @@ Android 8.0 or newer. Xiaomi, Oppo, Vivo and some others also need "auto-start" 
 | `core/` | Plain Kotlin: built-in alert rules, the user's own alerts, dangers and their reminders, the 7-day outlook, repeat protection, daily times, quiet rules, reading the service's answers |
 | `data/` | Settings, download, place search, location, languages |
 | `alerts/` | `Scheduler` (alarm for daily forecasts, own alerts and reminders, check every 30 minutes), `Checker`, `Notifier`, `VoiceService`, `Speaker`, `Voices` |
-| `ui/` | The screens and the setup steps |
+| `ui/` | The screens and the setup steps. `Look` holds the parts that all screens are made of, `WeatherLook` the pictures, icons and skies |
 
 - **Severe** means a thunderstorm, 20 mm of rain in an hour, gusts from 75 km/h, or 45 °C, for alerts that are
   switched on. Severe alerts use the alarm volume, so they are heard on silent. "Total silence" still mutes them.
@@ -73,6 +75,11 @@ GitHub does all of this on every push: on Android 9 and 17 for other branches, a
 so a merged pull request has been through all four. Two emulators share the work for each version, so a run takes
 about 20 minutes. Started by hand, it runs on all versions or on those you name. Changes to Markdown files alone do not
 start it. A push takes about 70 of the account's GitHub Actions minutes.
+
+## Credits
+
+Weather data by [Open-Meteo.com](https://open-meteo.com/) (CC BY 4.0). Icons by [Lucide](https://lucide.dev/) (ISC licence, in
+`app/src/main/assets/licenses/lucide.txt`); the coloured weather pictures are the app's own.
 
 ## Before publishing on the Play Store
 
