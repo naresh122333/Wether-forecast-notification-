@@ -7,7 +7,6 @@ import org.weathervoice.app.alerts.Checker
 import org.weathervoice.app.alerts.Messages
 import org.weathervoice.app.alerts.Speaker
 import org.weathervoice.app.alerts.VoiceService
-import org.weathervoice.app.core.Outlook
 import org.weathervoice.app.core.Place
 import org.weathervoice.app.data.Weather
 
@@ -60,20 +59,13 @@ class ListenActivity : BaseActivity() {
             addView(label(getString(R.string.no_data), soft = true))
             return@card
         }
-        val nowSec = System.currentTimeMillis() / 1000
-        val all = Outlook.days(store.switchedOn(p), f, nowSec, days)
-        val eventful = all.filter { it.spans.isNotEmpty() }
-        for (day in eventful) {
-            addView(label(Messages.dayName(context, day.epochDay, f.localEpochDay(nowSec)), 15f, bold = true).apply { setPadding(0, dp(12), 0, 0) })
-            for (line in Messages.lines(context, day, f.offsetSeconds)) {
-                addView(label(if (line.risk) "${getString(R.string.high_risk)}: ${line.text}" else line.text).apply {
-                    setPadding(0, dp(4), 0, 0)
-                    if (line.risk) setTextColor(getColor(R.color.danger))
-                })
-            }
+        for (section in Messages.outlook(context, store.switchedOn(p), f, System.currentTimeMillis() / 1000, days)) {
+            addView(label(section.title, 15f, bold = true).apply { setPadding(0, dp(12), 0, 0) })
+            for (line in section.lines) addView(label(line.text, soft = line.tone == Messages.Tone.NOTHING).apply {
+                setPadding(0, dp(4), 0, 0)
+                if (line.tone == Messages.Tone.RISK) setTextColor(getColor(R.color.danger))
+            })
         }
-        val nothing = if (eventful.isEmpty()) R.string.nothing_expected else R.string.nothing_else
-        if (eventful.size < all.size) addView(label(getString(nothing), 15f, soft = true).apply { setPadding(0, dp(12), 0, 0) })
     }
 
     private fun listen(count: Int) {
@@ -82,17 +74,17 @@ class ListenActivity : BaseActivity() {
         val nowSec = System.currentTimeMillis() / 1000
         val texts = places().flatMap { p ->
             val f = Weather.cached(store, p.id, Checker.USABLE_AGE_MS) ?: return@flatMap emptyList()
-            Messages.outlook(this, store.language, p, store.switchedOn(p), f, nowSec, count)
+            Messages.outlookAloud(this, store.language, p, store.switchedOn(p), f, nowSec, count)
         }
         if (texts.isEmpty()) toast(R.string.no_data) else VoiceService.start(this, VoiceService.SPEAK_NOW, texts)
     }
 
-    /** Also if the forecast at hand does not reach far enough: up to version 1.3 it covered three days. */
+    /** Also if the forecast at hand does not reach far enough, or lacks readings for an alert that was just switched on. */
     private fun refresh() {
         val ends = System.currentTimeMillis() / 1000 + (WEEK - 2) * 86400L
         val old = places().filter { p ->
             val f = Weather.cached(store, p.id, 30 * 60_000L)
-            p.hasPosition && (f == null || (f.hours.lastOrNull()?.time ?: 0) < ends)
+            p.hasPosition && (f == null || (f.hours.lastOrNull()?.time ?: 0L) < ends || store.switchedOn(p).any { !it.isTold(f.hours) })
         }
         if (old.isNotEmpty()) background({ Weather.upToDate(store, old, 0) }) { } // the screen is told by onNewWeather
     }

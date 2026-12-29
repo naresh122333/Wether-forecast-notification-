@@ -179,8 +179,8 @@
     <string name="span_from">%1$s, %2$s முதல்.</string>
     <string name="span_until">%1$s, %2$s வரை.</string>
     <string name="span_all_day">%1$s, நாள் முழுவதும்.</string>
-    <string name="nothing_expected">நீங்கள் தேர்ந்தெடுத்த வானிலை எதுவும் எதிர்பார்க்கப்படவில்லை.</string>
-    <string name="nothing_else">இப்போதைக்கு வேறு எதுவும் எதிர்பார்க்கப்படவில்லை.</string>
+    <string name="no_alerts_on">இந்த இடத்திற்கு எந்த எச்சரிக்கையும் இயக்கப்படவில்லை.</string>
+    <string name="nothing">எதுவும் இல்லை.</string>
     <string name="auto_refresh">செயலி மூடியிருந்தாலும் வானிலை சுமார் 30 நிமிடங்களுக்கு ஒருமுறை தானாகப் புதுப்பிக்கப்படும்.</string>
     <string name="advice_storm">வீட்டிற்குள்ளேயே இருங்கள்.</string>
     <string name="part_early">இரவு</string>
@@ -190,4 +190,5 @@
     <string name="part_evening">மாலை</string>
     <string name="part_night">இரவு</string>
     <string name="clock">%1$s %2$s மணி</string>
+    <string name="none">%1$s: எதுவும் இல்லை.</string>
 </resources>

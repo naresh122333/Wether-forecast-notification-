@@ -42,7 +42,10 @@ class MyAlertsActivity : BaseActivity() {
                     val every = getString(if (a.everyMinutes == 30) R.string.every_30 else R.string.every_60)
                     addView(label("${getString(R.string.lead)}: ${a.hoursBefore} · $every", 14f, soft = true))
                 }
-                if (a.on) next(a)?.let { addView(label(it, 14f).apply { setTextColor(getColor(if (risk) R.color.danger else R.color.accent)) }) }
+                if (a.on) when (val next = next(a)) {
+                    null -> addView(label(noNext(a), 14f, soft = true))
+                    else -> addView(label(next, 14f).apply { setTextColor(getColor(if (risk) R.color.danger else R.color.accent)) })
+                }
                 setPadding(0, 0, dp(12), 0)
             }, weight())
             addView(Switch(context).apply {

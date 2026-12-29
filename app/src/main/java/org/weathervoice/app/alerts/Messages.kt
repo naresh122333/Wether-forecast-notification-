@@ -5,13 +5,14 @@ import org.json.JSONObject
 import org.weathervoice.app.R
 import org.weathervoice.app.core.Alert
 import org.weathervoice.app.core.AlertType
-import org.weathervoice.app.core.Condition
 import org.weathervoice.app.core.Dangers
 import org.weathervoice.app.core.Due
 import org.weathervoice.app.core.Event
+import org.weathervoice.app.core.Fact
 import org.weathervoice.app.core.Forecast
 import org.weathervoice.app.core.Hour
 import org.weathervoice.app.core.Measure
+import org.weathervoice.app.core.Missing
 import org.weathervoice.app.core.Moment
 import org.weathervoice.app.core.MyAlert
 import org.weathervoice.app.core.Outlook
@@ -211,16 +212,11 @@ object Messages {
         return describe(c, a, e.hours.filter { it.time + 3600 > from && it.time < from + 12 * 3600 }.ifEmpty { e.hours })
     }
 
-    private fun describe(c: Context, a: MyAlert, hours: List<Hour>) = parts(c, a, hours).joinToString(", ")
+    private fun describe(c: Context, a: MyAlert, hours: List<Hour>) = a.facts(hours).joinToString(", ") { describe(c, it) }
 
-    private fun parts(c: Context, a: MyAlert, hours: List<Hour>) =
-        a.conditions.filter { x -> hours.any(x::holds) }.map { describe(c, it, hours) }
-
-    private fun describe(c: Context, x: Condition, hours: List<Hour>): String {
-        val values = hours.filter(x::holds).map(x.measure::of)
-        val value = num(if (x.above) values.max() else values.min())
+    private fun describe(c: Context, x: Fact): String {
         val (high, low) = when (x.measure) {
-            Measure.WEATHER -> return c.getString(condition(values.max().toInt())) // the worst has the highest code
+            Measure.WEATHER -> return c.getString(condition(x.value))
             Measure.TEMPERATURE -> R.string.v_temp_high to R.string.v_temp_low
             Measure.HUMIDITY -> R.string.v_humidity_high to R.string.v_humidity_low
             Measure.RAIN_CHANCE -> R.string.v_chance to R.string.v_chance
@@ -229,56 +225,74 @@ object Messages {
             Measure.UV -> R.string.v_uv to R.string.v_uv
             Measure.AIR -> R.string.v_air to R.string.v_air
         }
-        return c.getString(if (x.above) high else low, value)
+        return c.getString(if (x.above) high else low, x.value.toString())
     }
 
     // --- the outlook
 
-    /** One alert's weather on one day. */
-    data class Line(val text: String, val risk: Boolean)
+    enum class Tone { NORMAL, RISK, NOTHING }
 
-    /** In order of time and dangers first. What several alerts have to say about the same hours is said once. */
-    fun lines(c: Context, day: OutlookDay, offsetSeconds: Int): List<Line> {
-        val said = HashSet<Triple<Long?, Long?, String>>()
-        return day.spans.sortedWith(compareBy({ it.from ?: 0 }, { !it.alert.highRisk }))
-            .groupBy { Triple(it.from, it.to, it.alert.highRisk) }.mapNotNull { (key, spans) ->
-                val (begin, end, risk) = key
-                val what = spans.flatMap { parts(c, it.alert, it.hours) }.filter { said.add(Triple(begin, end, it)) }
-                    .joinToString(", ").replaceFirstChar { it.uppercase() }
-                val from = begin?.let { clock(c, it, offsetSeconds) }
-                val to = end?.let { clock(c, it, offsetSeconds) }
-                val text = when {
-                    what.isEmpty() -> return@mapNotNull null
-                    from != null && to != null -> c.getString(R.string.span_times, what, from, to)
-                    from != null -> c.getString(R.string.span_from, what, from)
-                    to != null -> c.getString(R.string.span_until, what, to)
-                    else -> c.getString(R.string.span_all_day, what)
-                }
-                Line(text, risk)
-            }
+    data class Line(val text: String, val tone: Tone)
+
+    /** A day, several in a row that bring nothing, or the whole time, with what there is to say about it. */
+    data class Section(val title: String, val lines: List<Line>)
+
+    /** When the weather in [alerts] is coming in the next [count] days, and which of it is not. */
+    fun outlook(c: Context, alerts: List<MyAlert>, f: Forecast, nowSec: Long, count: Int): List<Section> {
+        val whole = c.getString(if (count == 1) R.string.today else R.string.week)
+        if (alerts.isEmpty()) return listOf(Section(whole, listOf(Line(c.getString(R.string.no_alerts_on), Tone.NOTHING))))
+        val days = Outlook.days(alerts, f, nowSec, count)
+        val absent = absent(c, Outlook.missing(alerts, days, f, nowSec))
+        if (days.all { it.spans.isEmpty() }) return listOf(Section(whole, absent))
+        if (count == 1) return listOf(Section(whole, days.flatMap { lines(c, it, f.offsetSeconds) } + absent))
+        val sections = Outlook.inRows(days).map { row ->
+            val title = row.joinToString(", ") { dayName(c, it.epochDay, f.localEpochDay(nowSec)) }
+            Section(title, lines(c, row[0], f.offsetSeconds).ifEmpty { listOf(Line(c.getString(R.string.nothing), Tone.NOTHING)) })
+        }
+        return if (absent.isEmpty()) sections else sections + Section(whole, absent)
+    }
+
+    private fun lines(c: Context, day: OutlookDay, offsetSeconds: Int): List<Line> = Outlook.stretches(day).map { s ->
+        val what = s.facts.joinToString(", ") { describe(c, it) }.replaceFirstChar { it.uppercase() }
+        val from = s.from?.let { clock(c, it, offsetSeconds) }
+        val to = s.to?.let { clock(c, it, offsetSeconds) }
+        val text = when {
+            from != null && to != null -> c.getString(R.string.span_times, what, from, to)
+            from != null -> c.getString(R.string.span_from, what, from)
+            to != null -> c.getString(R.string.span_until, what, to)
+            else -> c.getString(R.string.span_all_day, what)
+        }
+        if (s.risk) Line("${c.getString(R.string.high_risk)}: $text", Tone.RISK) else Line(text, Tone.NORMAL)
+    }
+
+    /** "Heat, strong wind: nothing." The user's own alerts get a line each, because they can be long. */
+    private fun absent(c: Context, m: Missing): List<Line> {
+        fun texts(alerts: List<MyAlert>, say: (String) -> String): List<String> {
+            val (known, own) = alerts.partition { nameOf(it) != null }
+            val names = known.mapNotNull(::nameOf).map { c.getString(it) }.distinct()
+                .mapIndexed { i, n -> if (i == 0) n else n.replaceFirstChar { it.lowercase() } }.joinToString(", ")
+            return (listOf(names) + own.map { a -> inGeneral(c, a).replaceFirstChar { it.uppercase() } }.distinct()).filter { it.isNotEmpty() }.map(say)
+        }
+        return (texts(m.none) { c.getString(R.string.none, it) } + texts(m.unknown) { "$it: ${c.getString(R.string.no_data)}." })
+            .map { Line(it, Tone.NOTHING) }
+    }
+
+    /** The name of a built-in alert or a ready-made danger. */
+    private fun nameOf(a: MyAlert): Int? =
+        AlertType.entries.firstOrNull { it.name == a.id }?.let(::title) ?: title(a).takeIf { Dangers.isReadyMade(a.id) }
+
+    /** The same to be read aloud, in pieces that are not too long for a voice. */
+    fun outlookAloud(context: Context, lang: Lang, p: Place, alerts: List<MyAlert>, f: Forecast, nowSec: Long, count: Int): List<Utterance> {
+        fun texts(c: Context) = outlook(c, alerts, f, nowSec, count).mapIndexed { i, s ->
+            (if (i == 0) "${name(c, p)}, " else "") + "${s.title}: " + s.lines.joinToString(" ") { it.text }
+        }
+        return texts(lang.wrap(context)).zip(texts(Lang.ENGLISH.wrap(context))) { text, english -> Utterance(text, english) }
     }
 
     fun dayName(c: Context, epochDay: Long, today: Long): String = when (epochDay) {
         today -> c.getString(R.string.today)
         today + 1 -> c.getString(R.string.tomorrow)
         else -> LocalDate.ofEpochDay(epochDay).format(DateTimeFormatter.ofPattern("EEEE", locale(c)))
-    }
-
-    /** The weather in [alerts] that is coming at one place: a text for each day, so that none is too long to be read. */
-    fun outlook(context: Context, lang: Lang, p: Place, alerts: List<MyAlert>, f: Forecast, nowSec: Long, days: Int): List<Utterance> {
-        val all = Outlook.days(alerts, f, nowSec, days)
-        val eventful = all.filter { it.spans.isNotEmpty() }
-        if (eventful.isEmpty()) return listOf(both(context, lang, false) { c ->
-            "${name(c, p)}, ${c.getString(if (days == 1) R.string.today else R.string.week)}: ${c.getString(R.string.nothing_expected)}"
-        })
-        val texts = eventful.mapIndexed { i, day ->
-            both(context, lang, false) { c ->
-                val place = if (i == 0) "${name(c, p)}, " else ""
-                val lines = lines(c, day, f.offsetSeconds).joinToString(" ") { if (it.risk) "${c.getString(R.string.high_risk)}: ${it.text}" else it.text }
-                "$place${dayName(c, day.epochDay, f.localEpochDay(nowSec))}: $lines"
-            }
-        }
-        return if (eventful.size == all.size) texts else texts + both(context, lang, false) { it.getString(R.string.nothing_else) }
     }
 
     // --- times at the place, written as the language of the context does

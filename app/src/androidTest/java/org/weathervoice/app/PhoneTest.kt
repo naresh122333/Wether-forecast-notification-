@@ -12,6 +12,7 @@ import android.os.ParcelFileDescriptor
 import android.os.PowerManager
 import android.os.SystemClock
 import android.util.Log
+import android.widget.Button
 import android.widget.EditText
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -161,6 +162,13 @@ class PhoneTest {
         throw AssertionError("The question did not go away: $text")
     }
 
+    /** Finds a text that may be further down. The spaces in times are special ones, which look the same. */
+    private fun findBelow(text: String, name: String) {
+        val what = By.text(Pattern.compile(Pattern.quote(text).replace(" ", "\\E\\h\\Q")))
+        if (!device.hasObject(what)) UiScrollable(UiSelector().scrollable(true)).scrollToEnd(5)
+        find(what, name)
+    }
+
     private fun scrollTo(text: String) {
         UiScrollable(UiSelector().scrollable(true)).scrollIntoView(UiSelector().text(text))
     }
@@ -193,10 +201,13 @@ class PhoneTest {
         fake(now, 12, temp = { if (start == null || it in 1..3) 43 else 20 }, chance = { 70 }, code = { if (it == 2 && storm) 95 else 2 })
     }
 
-    /** Seven days from midnight: storms this evening and on the third day, great heat on the next two afternoons. */
+    /**
+     * Seven days from midnight: storms in two hours, through the next night and on the third day, and great heat on
+     * the next two afternoons. On the third day a storm goes on from the day before and heat begins later.
+     */
     private fun fakeWeek() {
         val hour = (Math.floorMod(System.currentTimeMillis() / 1000 + INDIA, 86400L) / 3600).toInt()
-        val stormy = setOf(hour + 2, hour + 3, 48 + 16, 48 + 17)
+        val stormy = setOf(hour + 2, hour + 3, 47, 48, 49, 50, 48 + 16, 48 + 17)
         fake(
             midnight(System.currentTimeMillis() / 1000), 168, temp = { if (it / 24 in 1..2 && it % 24 in 12..15) 46 else 30 },
             chance = { if (it in stormy) 80 else 10 }, code = { if (it in stormy) 95 else 2 },
@@ -435,12 +446,16 @@ class PhoneTest {
         tap("Next 7 days")
         find(By.text("Tomorrow"), "tomorrow")
         find(By.text(Pattern.compile("(?i)High risk: Temperature up to 46 degrees, from 12.pm to 4.pm\\.")), "the heat of tomorrow")
-        find(By.text("Nothing else is expected so far."), "the end")
         waitFor("reading begins") { Speaker.isSpeaking }
         picture("listen")
         tap("Stop")
         waitFor("reading is stopped") { !Speaker.isSpeaking }
-        tap("Next 7 days")
+        findBelow("High risk: Thunderstorms, until 3 AM.", "the storm that goes on from the day before")
+        findBelow("Nothing.", "days that bring nothing")
+        findBelow("Strong wind, very heavy rain: nothing.", "chosen weather that does not come")
+        picture("listen-end")
+        if (device.hasObject(By.scrollable(true))) UiScrollable(UiSelector().scrollable(true)).scrollToBeginning(5)
+        click(By.clazz(Button::class.java).text("Next 7 days"), "the button, not the heading")
         waitFor("reading begins") { Speaker.isSpeaking }
         device.pressBack()
         waitFor("leaving the screen ends it") { !Speaker.isSpeaking }
@@ -611,9 +626,11 @@ class PhoneTest {
                 val e = event.copy(start = if (word == RiskWord.AGAIN) now - 60 else if (word == RiskWord.LATER) now + 15 * 3600 else event.start)
                 say("$word", listOf(Messages.risk(app, lang, p, a, RiskStep(word, e, null), INDIA.toInt(), now)))
             }
-            say("today", Messages.outlook(app, lang, p, Store(app).switchedOn(p), f, now, 1))
-            say("week", Messages.outlook(app, lang, p, Store(app).switchedOn(p), f, now, 7))
-            say("nothing", Messages.outlook(app, lang, p, emptyList(), f, now, 7))
+            val calm = f.copy(hours = f.hours.map { it.copy(temp = 30.0, rainChance = 5.0, code = 1) })
+            say("today", Messages.outlookAloud(app, lang, p, Store(app).switchedOn(p), f, now, 1))
+            say("week", Messages.outlookAloud(app, lang, p, Store(app).switchedOn(p), f, now, 7))
+            say("calm", Messages.outlookAloud(app, lang, p, Store(app).switchedOn(p) + own, calm, now, 7))
+            say("off", Messages.outlookAloud(app, lang, p, emptyList(), f, now, 7))
             Log.i(TAG, "Say ${lang.code} times: " + List(24) { Messages.clock(lang.wrap(app), now + it * 3600L, INDIA.toInt()) } +
                 Messages.clock(lang.wrap(app), now + 1800, INDIA.toInt()))
         }
@@ -621,8 +638,9 @@ class PhoneTest {
             listOf(
                 "guntur, today: high risk: thunderstorms, from 1 pm to 4 pm. chance of rain 80 percent, from 1 pm to 4 pm.",
                 "tomorrow: high risk: thunderstorms, from 11 pm.",
+                "next 7 days: heat, strong wind, very heavy rain: nothing.",
             ),
-            Messages.outlook(app, Lang.ENGLISH, p, Store(app).switchedOn(p), f, now, 2).map { it.text.lowercase().replace('\u00A0', ' ') },
+            Messages.outlookAloud(app, Lang.ENGLISH, p, Store(app).switchedOn(p), f, now, 2).map { it.text.lowercase().replace('\u00A0', ' ') },
         )
     }
 
@@ -641,6 +659,34 @@ class PhoneTest {
         assertTrue(hour.code >= 0)
         val today = f.days.first { it.epochDay == f.localEpochDay(nowSec) }
         assertFalse(today.high.isNaN() || today.low.isNaN() || today.rainChance.isNaN())
+    }
+
+    /** Real forecasts have what made-up ones lack: weather that lasts for days, gaps, and readings that end early. */
+    @Test fun outlookOfRealWeather() {
+        val store = Store(app)
+        store.dangers().forEach { store.saveAlert(it.copy(on = true)) }
+        val often = Rules(
+            rain = Limit(true, 10), hot = Limit(true, 20), cold = Limit(true, 25), wind = Limit(true, 10), uv = Limit(true, 2), aqi = Limit(true, 50),
+        )
+        val cities = listOf("Hyderabad" to (17.4 to 78.5), "Chennai" to (13.1 to 80.3), "Mumbai" to (19.1 to 72.9), "Leh" to (34.2 to 77.6), "Singapore" to (1.3 to 103.8))
+        for ((name, at) in cities) for ((kind, rules) in listOf("often" to often, "standard" to Rules())) {
+            val p = Place("$name-$kind", name, at.first, at.second, rules = rules)
+            store.add(p)
+            val f = Weather.refresh(store, p)!!
+            val now = System.currentTimeMillis() / 1000
+            for (lang in Lang.entries) for (count in listOf(1, 7)) {
+                val texts = Messages.outlookAloud(app, lang, p, store.switchedOn(p), f, now, count)
+                assertTrue("$name in ${lang.code}", texts.isNotEmpty() && texts.all { it.text.isNotBlank() && '%' !in it.text })
+                if (lang == Lang.ENGLISH) texts.forEach { Log.i(TAG, "Real $kind $count: ${it.text}") }
+            }
+        }
+        // And the way a person sees it, all places on one page.
+        open(ListenActivity::class.java)
+        tap("Next 7 days")
+        waitFor("reading begins") { Speaker.isSpeaking }
+        find(By.text("Hyderabad"), "the first place")
+        picture("listen-real")
+        Speaker.stop()
     }
 
     @Test fun searchInEveryLanguage() {

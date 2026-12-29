@@ -33,7 +33,7 @@ scenario() { # description, function and its arguments
   echo; echo "=== $title"
   mark
   set +e; (set -e; "$@"); code=$?; set -e
-  app_log | grep -vE "^\S+ \S+ +[0-9]+ +[0-9]+ [A-Z] \S+ *: \s+at " | tail -250 || true
+  app_log | grep -vE "^\S+ \S+ +[0-9]+ +[0-9]+ [A-Z] \S+ *: \s+at " | tail -700 || true
   if [ $code -eq 0 ]; then echo "PASS: $title"; else echo "FAIL: $title"; FAILED+=("$title"); fi
 }
 
@@ -139,7 +139,7 @@ inside() {
   in_app addingAPlaceByHand homeShowsWhatABackgroundCheckBrings myAlertByHand highRiskByHand listenToTheComingWeather \
     languageInSettings turningThePhoneChangesNoAlert \
     dangerIsRepeatedUntilItIsCalledOff alertsOnceInTheChosenLanguage ownAlertSentences riskAndOutlookSentences screens \
-    realServiceAnswers searchInEveryLanguage currentLocation quietRules
+    realServiceAnswers outlookOfRealWeather searchInEveryLanguage currentLocation quietRules
 }
 
 voices() { in_app everyLanguageIsSpoken; }

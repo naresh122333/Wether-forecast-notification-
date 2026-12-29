@@ -2,6 +2,7 @@ package org.weathervoice.app.core
 
 import org.json.JSONArray
 import org.json.JSONObject
+import kotlin.math.roundToInt
 
 /** Types of weather to choose from. [code] stands for the type in examples. */
 enum class Sky(val code: Int) {
@@ -39,7 +40,12 @@ enum class Measure(val range: IntRange, val step: Int, val usual: Int) {
         UV -> h.uv
         AIR -> h.aqi
     }
+
+    fun isKnown(h: Hour) = if (this == WEATHER) h.code >= 0 else !of(h).isNaN()
 }
+
+/** What there is to say about some hours: the highest value, or for a lower limit the lowest. For the type of weather, its code. */
+data class Fact(val measure: Measure, val above: Boolean, val value: Int)
 
 /** One of [skies] for the type of weather, otherwise at least or at most [value]. */
 data class Condition(
@@ -53,6 +59,13 @@ data class Condition(
         measure == Measure.WEATHER -> skies.any { it.covers(h.code) }
         above -> measure.of(h) >= value
         else -> measure.of(h) <= value
+    }
+
+    /** Null if this holds in none of the [hours]. */
+    fun fact(hours: List<Hour>): Fact? {
+        val values = hours.filter(::holds).map(measure::of)
+        val extreme = (if (above) values.maxOrNull() else values.minOrNull()) ?: return null
+        return Fact(measure, above, extreme.roundToInt()) // the worst type of weather has the highest code
     }
 
     fun toJson(): JSONObject = JSONObject().put("measure", measure.name).put("above", above).put("value", value)
@@ -103,6 +116,12 @@ data class MyAlert(
     val hasMoment get() = hoursBefore > 0 || atStart || atEnd || eveningBefore
 
     fun matches(h: Hour) = conditions.isNotEmpty() && if (all) conditions.all { it.holds(h) } else conditions.any { it.holds(h) }
+
+    /** Whether the hours have the readings to tell. */
+    fun isTold(hours: List<Hour>) = conditions.all { c -> hours.any(c.measure::isKnown) }
+
+    /** What sets the alert off in these hours. */
+    fun facts(hours: List<Hour>): List<Fact> = conditions.mapNotNull { it.fact(hours) }
 
     fun toJson(): JSONObject = JSONObject().put("id", id).put("on", on).put("all", all).put("message", message)
         .put("conditions", JSONArray(conditions.map { it.toJson() }))

@@ -179,8 +179,8 @@
     <string name="span_from">%1$s, %2$s മുതൽ.</string>
     <string name="span_until">%1$s, %2$s വരെ.</string>
     <string name="span_all_day">%1$s, ദിവസം മുഴുവൻ.</string>
-    <string name="nothing_expected">നിങ്ങൾ തിരഞ്ഞെടുത്ത കാലാവസ്ഥയൊന്നും പ്രതീക്ഷിക്കുന്നില്ല.</string>
-    <string name="nothing_else">തൽക്കാലം മറ്റൊന്നും പ്രതീക്ഷിക്കുന്നില്ല.</string>
+    <string name="no_alerts_on">ഈ സ്ഥലത്തിന് ഒരു മുന്നറിയിപ്പും ഓണല്ല.</string>
+    <string name="nothing">ഒന്നുമില്ല.</string>
     <string name="auto_refresh">ആപ്പ് അടച്ചിരുന്നാലും കാലാവസ്ഥ ഏകദേശം ഓരോ 30 മിനിറ്റിലും തനിയെ പുതുക്കും.</string>
     <string name="advice_storm">വീടിനുള്ളിൽ തന്നെ കഴിയുക.</string>
     <string name="part_early">രാത്രി</string>
@@ -190,4 +190,5 @@
     <string name="part_evening">വൈകുന്നേരം</string>
     <string name="part_night">രാത്രി</string>
     <string name="clock">%1$s %2$s മണി</string>
+    <string name="none">%1$s: ഒന്നുമില്ല.</string>
 </resources>
