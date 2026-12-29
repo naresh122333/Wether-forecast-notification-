@@ -65,7 +65,8 @@ Android 8.0 or newer. Xiaomi, Oppo, Vivo and some others also need "auto-start" 
 
 The app uses no third-party libraries. `./gradlew testDebugUnitTest lintDebug assembleDebug` checks and builds it.
 `tools/emulator-test.sh` tests it on an emulator: every screen, the setup steps, and alerts being spoken with the app
-closed, in deep sleep, around a phone call and after a restart. `open` or `closed` as its argument runs one half.
+closed, in deep sleep, around a phone call and after a restart. `open` or `closed` as its argument runs one half, `only`
+followed by names just those tests of `PhoneTest`.
 
 GitHub does all of this on every push: on Android 9 and 17 for other branches, and on Android 14 and 16 for `main`,
 so a merged pull request has been through all four. Two emulators share the work for each version, so a run takes

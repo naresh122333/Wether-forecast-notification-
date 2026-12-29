@@ -1,5 +1,6 @@
 package org.weathervoice.app.ui
 
+import android.os.Bundle
 import android.widget.LinearLayout
 import org.weathervoice.app.R
 import org.weathervoice.app.alerts.Checker
@@ -16,6 +17,16 @@ class ListenActivity : BaseActivity() {
     private var stopWatchingSpeaker = {}
 
     private fun places(): List<Place> = store.places().filter { p -> intent.getStringExtra(PlaceActivity.ID).let { it == null || it == p.id } }
+
+    override fun onCreate(state: Bundle?) {
+        super.onCreate(state)
+        days = state?.getInt(DAYS) ?: 1
+    }
+
+    override fun onSaveInstanceState(state: Bundle) {
+        super.onSaveInstanceState(state)
+        state.putInt(DAYS, days)
+    }
 
     override fun onResume() {
         super.onResume()
@@ -86,5 +97,8 @@ class ListenActivity : BaseActivity() {
         if (old.isNotEmpty()) background({ Weather.upToDate(store, old, 0) }) { } // the screen is told by onNewWeather
     }
 
-    private companion object { const val WEEK = 7 }
+    private companion object {
+        const val WEEK = 7
+        const val DAYS = "days"
+    }
 }

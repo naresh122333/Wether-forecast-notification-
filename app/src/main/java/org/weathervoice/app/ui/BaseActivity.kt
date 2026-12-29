@@ -243,6 +243,9 @@ abstract class BaseActivity : Activity() {
         names.forEachIndexed { i, name ->
             addView(RadioButton(context).apply {
                 id = i + 1
+                // The page is always drawn with the right choice. When it is rebuilt, Android would restore buttons
+                // by their id, which those of other groups share, and so change settings behind the user's back.
+                isSaveEnabled = false
                 text = name
                 textSize = if (beside) 15f else 16f
                 minHeight = dp(48)
