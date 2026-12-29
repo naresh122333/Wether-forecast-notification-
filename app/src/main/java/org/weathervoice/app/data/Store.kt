@@ -1,6 +1,7 @@
 package org.weathervoice.app.data
 
 import android.content.Context
+import android.content.SharedPreferences
 import org.json.JSONArray
 import org.json.JSONObject
 import org.weathervoice.app.core.Ledger
@@ -63,6 +64,15 @@ class Store(context: Context) {
     fun weather(id: String): RawWeather? = prefs.getString("weather:$id", null)?.let {
         val o = JSONObject(it)
         RawWeather(o.getLong("at"), o.getString("forecast"), if (o.has("air")) o.getString("air") else null)
+    }
+
+    /** Calls [changed] on the main thread whenever weather is stored, until the returned function is called. */
+    fun onNewWeather(changed: () -> Unit): () -> Unit {
+        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+            if (key?.startsWith("weather:") == true) changed()
+        }
+        prefs.registerOnSharedPreferenceChangeListener(listener) // Android itself would forget it; the result keeps it
+        return { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
     }
 
     private fun bool(key: String, default: Boolean) = Pref({ prefs.getBoolean(key, default) }) { prefs.edit().putBoolean(key, it).apply() }

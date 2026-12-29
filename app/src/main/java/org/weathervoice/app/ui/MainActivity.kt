@@ -18,6 +18,7 @@ import java.time.ZoneId
 class MainActivity : BaseActivity() {
     private var voiceMissing = false
     private var refreshing = false
+    private var stopWatching = {}
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
@@ -28,6 +29,8 @@ class MainActivity : BaseActivity() {
     override fun onResume() {
         super.onResume()
         Scheduler.ensure(this)
+        // Before the first drawing, so that nothing is missed: a background check may bring weather at any moment.
+        stopWatching = store.onNewWeather { draw() }
         draw()
         refresh(force = false)
         background({ Setup.voiceInstalled(this, store.language) }) { installed ->
@@ -36,6 +39,11 @@ class MainActivity : BaseActivity() {
                 draw()
             }
         }
+    }
+
+    override fun onPause() {
+        stopWatching()
+        super.onPause()
     }
 
     override fun onRequestPermissionsResult(code: Int, permissions: Array<out String>, results: IntArray) = draw()

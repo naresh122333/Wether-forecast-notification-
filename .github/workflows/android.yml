@@ -43,8 +43,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # The oldest and newest tested version on every push; all of them on main or when started by hand.
-        api: ${{ fromJSON((github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch') && '["28", "34", "36", "37.0"]' || '["28", "37.0"]') }}
+        # The oldest and newest version before a merge, the two in between after it, all when started by hand.
+        api: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '["28", "34", "36", "37.0"]' || github.ref == 'refs/heads/main' && '["34", "36"]' || '["28", "37.0"]') }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/download-artifact@v7
