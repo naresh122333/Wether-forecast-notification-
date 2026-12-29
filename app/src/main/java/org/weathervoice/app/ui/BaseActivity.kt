@@ -2,7 +2,9 @@ package org.weathervoice.app.ui
 
 import android.app.AlertDialog
 import android.content.Context
+import android.content.res.Configuration
 import android.os.Build
+import android.os.Bundle
 import android.os.SystemClock
 import android.view.Gravity
 import android.view.MotionEvent
@@ -44,6 +46,14 @@ abstract class BaseActivity : Look() {
     override fun attachBaseContext(base: Context) {
         shownLanguage = Store(base).language
         super.attachBaseContext(shownLanguage.wrap(base))
+    }
+
+    override fun onCreate(state: Bundle?) {
+        super.onCreate(state)
+        val light = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK != Configuration.UI_MODE_NIGHT_YES
+        // The theme asks for dark buttons on the light navigation bar, which Android 8.0 does not understand yet.
+        @Suppress("DEPRECATION")
+        if (Build.VERSION.SDK_INT == 26 && light) window.decorView.run { systemUiVisibility = systemUiVisibility or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR }
     }
 
     override fun onResume() {
