@@ -114,8 +114,8 @@
     <string name="m_gust">हवा के झोंके (किमी/घंटा)</string>
     <string name="m_uv">यूवी इंडेक्स</string>
     <string name="m_air">वायु गुणवत्ता (US AQI)</string>
-    <string name="above">कम से कम इतना</string>
-    <string name="below">ज़्यादा से ज़्यादा इतना</string>
+    <string name="above">कम से कम</string>
+    <string name="below">ज़्यादा से ज़्यादा</string>
     <string name="match_all">सब एक साथ हों</string>
     <string name="match_any">कोई एक काफ़ी है</string>
     <string name="for_place">कहाँ</string>

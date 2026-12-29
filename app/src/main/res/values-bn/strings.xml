@@ -114,8 +114,8 @@
     <string name="m_gust">দমকা হাওয়া (কিমি/ঘণ্টা)</string>
     <string name="m_uv">ইউভি সূচক</string>
     <string name="m_air">বায়ুর মান (US AQI)</string>
-    <string name="above">কমপক্ষে এতটা</string>
-    <string name="below">সর্বোচ্চ এতটা</string>
+    <string name="above">কমপক্ষে</string>
+    <string name="below">সর্বোচ্চ</string>
     <string name="match_all">সব একসঙ্গে</string>
     <string name="match_any">যেকোনো একটি হলেই হবে</string>
     <string name="for_place">কোথায়</string>

@@ -114,8 +114,8 @@
     <string name="m_gust">वाऱ्याचा वेग (किमी/तास)</string>
     <string name="m_uv">यूव्ही निर्देशांक</string>
     <string name="m_air">हवेची गुणवत्ता (US AQI)</string>
-    <string name="above">किमान एवढे</string>
-    <string name="below">कमाल एवढे</string>
+    <string name="above">किमान</string>
+    <string name="below">कमाल</string>
     <string name="match_all">सर्व एकाच वेळी</string>
     <string name="match_any">कोणतीही एक पुरेशी</string>
     <string name="for_place">कुठे</string>

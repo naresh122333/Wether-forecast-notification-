@@ -114,8 +114,8 @@
     <string name="m_gust">గాలి వేగం (కి.మీ/గం)</string>
     <string name="m_uv">యూవీ సూచీ</string>
     <string name="m_air">గాలి నాణ్యత (US AQI)</string>
-    <string name="above">కనీసం ఇంత</string>
-    <string name="below">గరిష్ఠంగా ఇంత</string>
+    <string name="above">కనీసం</string>
+    <string name="below">గరిష్ఠం</string>
     <string name="match_all">అన్నీ ఒకేసారి ఉండాలి</string>
     <string name="match_any">ఏదో ఒకటి చాలు</string>
     <string name="for_place">ఎక్కడ</string>

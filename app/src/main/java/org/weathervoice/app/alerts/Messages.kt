@@ -120,7 +120,8 @@ object Messages {
 
     /** For the list of alerts, such as "Rain + Wind gusts (km/h) ≥ 40". */
     fun summary(c: Context, a: MyAlert) = a.conditions.joinToString(if (a.all) " + " else " / ") { x ->
-        if (x.measure == Measure.WEATHER) skies(c, x.skies) else "${c.getString(measure(x.measure))} ${if (x.above) "≥" else "≤"} ${x.value}"
+        if (x.measure == Measure.WEATHER) skies(c, x.skies)
+        else "${c.getString(measure(x.measure))} ${if (x.above) "≥" else "≤"}\u00A0${x.value}" // kept together on one line
     }
 
     /** One of the user's own alerts: their message, then the weather that set it off. */

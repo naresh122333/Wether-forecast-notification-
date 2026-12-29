@@ -114,8 +114,8 @@
     <string name="m_gust">காற்றின் வேகம் (கி.மீ/மணி)</string>
     <string name="m_uv">புற ஊதா குறியீடு</string>
     <string name="m_air">காற்றின் தரம் (US AQI)</string>
-    <string name="above">குறைந்தது இவ்வளவு</string>
-    <string name="below">அதிகபட்சம் இவ்வளவு</string>
+    <string name="above">குறைந்தது</string>
+    <string name="below">அதிகபட்சம்</string>
     <string name="match_all">அனைத்தும் ஒரே நேரத்தில்</string>
     <string name="match_any">ஏதாவது ஒன்று போதும்</string>
     <string name="for_place">எங்கே</string>

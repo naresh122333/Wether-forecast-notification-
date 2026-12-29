@@ -115,8 +115,8 @@
     <string name="m_gust">Wind gusts (km/h)</string>
     <string name="m_uv">UV index</string>
     <string name="m_air">Air quality (US AQI)</string>
-    <string name="above">At least this</string>
-    <string name="below">At most this</string>
+    <string name="above">At least</string>
+    <string name="below">At most</string>
     <string name="match_all">All at the same time</string>
     <string name="match_any">Any one is enough</string>
     <string name="for_place">Where</string>

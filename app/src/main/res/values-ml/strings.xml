@@ -114,8 +114,8 @@
     <string name="m_gust">കാറ്റിന്റെ വേഗം (കി.മീ/മണിക്കൂർ)</string>
     <string name="m_uv">യുവി സൂചിക</string>
     <string name="m_air">വായു ഗുണനിലവാരം (US AQI)</string>
-    <string name="above">കുറഞ്ഞത് ഇത്ര</string>
-    <string name="below">പരമാവധി ഇത്ര</string>
+    <string name="above">കുറഞ്ഞത്</string>
+    <string name="below">പരമാവധി</string>
     <string name="match_all">എല്ലാം ഒരേ സമയം</string>
     <string name="match_any">ഏതെങ്കിലും ഒന്ന് മതി</string>
     <string name="for_place">എവിടെ</string>

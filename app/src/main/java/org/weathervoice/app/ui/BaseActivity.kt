@@ -178,8 +178,9 @@ abstract class BaseActivity : Activity() {
         addView(side("+", R.string.more, step), LinearLayout.LayoutParams(dp(48), dp(48)))
     }
 
-    /** One of several, below each other or, for two or three short ones, [beside] each other. */
-    protected fun choices(names: List<String>, selected: Int, beside: Boolean = false, pick: (Int) -> Unit) = RadioGroup(this).apply {
+    /** One of several, below each other or, for two short ones, beside each other if the text is not enlarged. */
+    protected fun choices(names: List<String>, selected: Int, short: Boolean = false, pick: (Int) -> Unit) = RadioGroup(this).apply {
+        val beside = short && resources.configuration.fontScale <= 1.15f
         orientation = if (beside) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
         names.forEachIndexed { i, name ->
             addView(RadioButton(context).apply {

@@ -69,6 +69,7 @@ class AlertActivity : BaseActivity() {
     private fun draw() = screen(getString(if (alert.conditions.isEmpty()) R.string.new_alert else R.string.my_alert), back = true) {
         card {
             addView(label(getString(R.string.conditions), bold = true))
+            if (alert.conditions.isEmpty()) addView(label(getString(R.string.need_condition), soft = true))
             alert.conditions.forEachIndexed { i, c -> addView(condition(i, c)) }
             addView(textButton(getString(R.string.add_condition)) { addCondition() })
             if (alert.conditions.size > 1) {
@@ -150,7 +151,7 @@ class AlertActivity : BaseActivity() {
         } else {
             addView(stepper(name, c.value, c.measure.range, c.measure.step) { v -> changeCondition(i, redraw = false) { it.copy(value = v) } })
             addView(row {
-                addView(choices(listOf(getString(R.string.above), getString(R.string.below)), if (c.above) 0 else 1, beside = true) { n ->
+                addView(choices(listOf(getString(R.string.above), getString(R.string.below)), if (c.above) 0 else 1, short = true) { n ->
                     changeCondition(i, redraw = false) { it.copy(above = n == 0) }
                 }, weight())
                 addView(remove, LinearLayout.LayoutParams(dp(48), dp(48)))

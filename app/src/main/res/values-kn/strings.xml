@@ -114,8 +114,8 @@
     <string name="m_gust">ಗಾಳಿಯ ವೇಗ (ಕಿ.ಮೀ/ಗಂ)</string>
     <string name="m_uv">ಯುವಿ ಸೂಚ್ಯಂಕ</string>
     <string name="m_air">ಗಾಳಿಯ ಗುಣಮಟ್ಟ (US AQI)</string>
-    <string name="above">ಕನಿಷ್ಠ ಇಷ್ಟು</string>
-    <string name="below">ಗರಿಷ್ಠ ಇಷ್ಟು</string>
+    <string name="above">ಕನಿಷ್ಠ</string>
+    <string name="below">ಗರಿಷ್ಠ</string>
     <string name="match_all">ಎಲ್ಲವೂ ಒಂದೇ ಸಮಯದಲ್ಲಿ</string>
     <string name="match_any">ಯಾವುದಾದರೂ ಒಂದು ಸಾಕು</string>
     <string name="for_place">ಎಲ್ಲಿ</string>
