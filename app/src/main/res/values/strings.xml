@@ -93,7 +93,7 @@
     <string name="when_hours">in about %1$s hours</string>
     <string name="msg_today">%1$s: today, %2$s. High %3$s degrees, low %4$s degrees. Chance of rain %5$s percent.</string>
     <string name="msg_tomorrow">%1$s: tomorrow, %2$s. High %3$s degrees, low %4$s degrees. Chance of rain %5$s percent.</string>
-    <string name="msg_rain">%1$s: rain is expected %2$s. Chance %3$s percent.</string>
+    <string name="msg_rain">%1$s: it may rain %2$s. Chance %3$s percent.</string>
     <string name="msg_heavy_rain">Warning. %1$s: very heavy rain is expected %2$s.</string>
     <string name="msg_storm">Warning. %1$s: a thunderstorm is expected %2$s. Stay indoors.</string>
     <string name="msg_hot">%1$s: the temperature may reach %3$s degrees, starting %2$s.</string>
@@ -192,4 +192,8 @@
     <string name="part_night">PM</string>
     <string name="clock">%2$s %1$s</string>
     <string name="none">%1$s: nothing.</string>
+    <string name="voice_from" formatted="false">Read aloud from (%)</string>
+    <string name="short_rain">Short message</string>
+    <string name="likely_rain">Likely rain</string>
+    <string name="sound">Sound</string>
 </resources>

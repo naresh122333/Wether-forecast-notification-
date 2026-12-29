@@ -191,4 +191,8 @@
     <string name="part_night">இரவு</string>
     <string name="clock">%1$s %2$s மணி</string>
     <string name="none">%1$s: எதுவும் இல்லை.</string>
+    <string name="voice_from" formatted="false">இந்த வாய்ப்பிலிருந்து வாசித்துக் காட்டு (%)</string>
+    <string name="short_rain">சுருக்கமான செய்தி</string>
+    <string name="likely_rain">மழைக்கு அதிக வாய்ப்பு</string>
+    <string name="sound">ஒலி</string>
 </resources>

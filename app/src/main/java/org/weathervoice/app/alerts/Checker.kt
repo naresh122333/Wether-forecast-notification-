@@ -9,6 +9,8 @@ import org.weathervoice.app.core.MyAlert
 import org.weathervoice.app.core.MyAlertRules
 import org.weathervoice.app.core.RiskRules
 import org.weathervoice.app.core.covers
+import org.weathervoice.app.core.isAloud
+import org.weathervoice.app.core.isLikelyRain
 import org.weathervoice.app.data.Store
 import org.weathervoice.app.data.Weather
 import java.time.LocalTime
@@ -40,6 +42,7 @@ object Checker {
         val clock = LocalTime.now(zone)
         val mine = store.alerts().filter { it.on }
         val dangers = store.dangers().filter { it.on }
+        val onlyPlace = store.places().size < 2
         val places = store.places().map { Weather.locate(context, store, it) }.filter { it.hasPosition }
         val forecasts = Weather.upToDate(store, places, maxAgeMs)
         val warnings = ArrayList<() -> Unit>() // shown last, because Android puts the newest on top
@@ -87,13 +90,18 @@ object Checker {
 
             val ledger = store.ledger(place.id)
             for (alert in AlertRules.evaluate(forecast, rules, nowSec)) {
-                if (!ledger.shouldSend(alert, nowSec)) continue
-                ledger.record(alert, nowSec)
-                val aloud = rules.limit(alert.type).aloud
+                val likely = alert.isLikelyRain(rules)
+                if (!ledger.shouldSend(alert, nowSec, likely)) continue
+                ledger.record(alert, nowSec, likely)
+                val aloud = alert.isAloud(rules)
                 // One notification for the same weather, unless this one would be heard and the other not.
                 if (told.any { it.covers(alert.type) && (it.aloud || !aloud) && (it.highRisk || it.important || !alert.severe) }) continue
-                val said = Messages.alert(context, lang, place, alert, nowSec)
-                val kind = if (alert.severe) Notifier.Kind.SEVERE else Notifier.Kind.ALERT
+                val said = Messages.alert(context, lang, place, alert, nowSec, onlyPlace)
+                val kind = when {
+                    alert.severe -> Notifier.Kind.SEVERE
+                    likely -> Notifier.Kind.LIKELY
+                    else -> Notifier.Kind.ALERT
+                }
                 Notifier.show(context, "${alert.type}:${place.id}", kind, Messages.title(alert.type), said)
                 if (aloud) speech += said
             }

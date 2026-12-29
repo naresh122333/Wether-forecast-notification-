@@ -98,8 +98,11 @@ object Messages {
         }
     }
 
-    fun alert(context: Context, lang: Lang, p: Place, a: Alert, nowSec: Long): Utterance {
+    /** A short message leaves out the place if it is the [onlyPlace]. */
+    fun alert(context: Context, lang: Lang, p: Place, a: Alert, nowSec: Long, onlyPlace: Boolean = false): Utterance {
         return both(context, lang, a.severe) { c ->
+            val rainy = a.type == AlertType.RAIN || a.type == AlertType.STORM
+            if (rainy && p.rules.shortRain) return@both brief(c, p.takeUnless { onlyPlace }, a)
             val start = inHours(c, a.time - nowSec)
             val text = when (a.type) {
                 AlertType.STORM -> R.string.msg_storm
@@ -112,6 +115,14 @@ object Messages {
             }
             c.resources.getString(text, *arrayOf(name(c, p), start, num(a.value)))
         }
+    }
+
+    /** "Guntur: thunderstorm, chance of rain 85 percent." Danger comes first and is never left out. */
+    private fun brief(c: Context, p: Place?, a: Alert): String {
+        val danger = if (a.type == AlertType.STORM) R.string.danger_storm else if (a.severe) R.string.danger_rain else null
+        val chance = if (a.value.isNaN()) null else c.getString(R.string.v_chance, num(a.value))
+        val what = listOfNotNull(danger?.let { c.getString(it) }, chance).joinToString(", ")
+        return (if (p == null) what.replaceFirstChar { it.uppercase() } else "${name(c, p)}: ${what.replaceFirstChar { it.lowercase() }}") + "."
     }
 
     private fun inHours(c: Context, seconds: Long): String {

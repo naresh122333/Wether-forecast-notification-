@@ -14,7 +14,10 @@ import org.weathervoice.app.ui.MainActivity
 import java.time.LocalTime
 
 object Notifier {
-    enum class Kind { DAILY, ALERT, SEVERE, MINE, RISK }
+    enum class Kind { DAILY, ALERT, LIKELY, SEVERE, MINE, RISK }
+
+    /** Likely rain, so that it can have a sound of its own. */
+    const val LIKELY = "likely"
 
     const val SERVICE_ID = 1
     private const val ALERT_ID = 2
@@ -34,6 +37,7 @@ object Notifier {
             listOf(
                 channel("risk", R.string.high_risk, NotificationManager.IMPORTANCE_HIGH),
                 channel("severe", R.string.ch_severe, NotificationManager.IMPORTANCE_HIGH),
+                channel(LIKELY, R.string.likely_rain, NotificationManager.IMPORTANCE_HIGH),
                 channel("alerts", R.string.ch_alerts, NotificationManager.IMPORTANCE_HIGH),
                 channel("mine", R.string.my_alerts, NotificationManager.IMPORTANCE_HIGH),
                 channel("daily", R.string.ch_daily, NotificationManager.IMPORTANCE_DEFAULT),
@@ -55,6 +59,7 @@ object Notifier {
         val channel = when {
             quietNow(store) && !overrides -> "quiet"
             kind == Kind.SEVERE -> "severe"
+            kind == Kind.LIKELY -> LIKELY
             kind == Kind.ALERT -> "alerts"
             kind == Kind.MINE -> "mine"
             kind == Kind.RISK -> "risk"

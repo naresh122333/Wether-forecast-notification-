@@ -137,7 +137,7 @@ setup_steps() { notifications revoke; exact_alarms deny; battery_limits on; in_a
 
 inside() {
   in_app addingAPlaceByHand homeShowsWhatABackgroundCheckBrings myAlertByHand highRiskByHand listenToTheComingWeather \
-    languageInSettings turningThePhoneChangesNoAlert \
+    languageInSettings turningThePhoneChangesNoAlert newWeatherDoesNotDisturbTyping likelyRainIsReadAloud rainByHand \
     dangerIsRepeatedUntilItIsCalledOff alertsOnceInTheChosenLanguage ownAlertSentences riskAndOutlookSentences screens \
     realServiceAnswers outlookOfRealWeather searchInEveryLanguage currentLocation quietRules
 }
