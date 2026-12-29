@@ -110,11 +110,15 @@ class PhoneTest {
         throw AssertionError("Not on screen: $name")
     }
 
-    private fun click(what: BySelector, name: String) {
+    private fun click(what: BySelector, name: String) = use(what, name) { it.click() }
+
+    private fun type(text: String, name: String) = use(By.clazz(EditText::class.java), name) { it.text = text }
+
+    private fun use(what: BySelector, name: String, how: (UiObject2) -> Unit) {
         repeat(5) {
             try {
-                return find(what, name).click()
-            } catch (e: StaleObjectException) { // the screen was redrawn between finding and tapping
+                return how(find(what, name))
+            } catch (e: StaleObjectException) { // the screen was redrawn between finding and using it
                 Thread.sleep(500)
             }
         }
@@ -184,7 +188,7 @@ class PhoneTest {
         picture("first-start")
         tap("English")
         tap("Add a place")
-        find(By.clazz(EditText::class.java), "search field").text = "Hyderabad"
+        type("Hyderabad", "search field")
         tap("Search")
         val result = By.textContains("Telangana") // the search field itself also says Hyderabad
         find(result, "a result in Telangana")
@@ -309,7 +313,7 @@ class PhoneTest {
         tap("Guntur")
         scrollTo("Hear an example")
         tap("When it starts")
-        find(By.clazz(EditText::class.java), "message field").text = "Take the clothes in"
+        type("Take the clothes in", "message field")
         tap("Important")
         picture("alert-bottom")
         device.pressBack()

@@ -58,8 +58,8 @@ The app uses no third-party libraries. `./gradlew testDebugUnitTest lintDebug as
 closed, in deep sleep, around a phone call and after a restart.
 
 GitHub does all of this on every push: on Android 9 and 17 for other branches, and on Android 14 and 16 for `main`,
-so a merged pull request has been through all four. Started by hand, it runs on all of them. Changes to Markdown files
-alone do not start it. A push takes about 35 of the account's GitHub Actions minutes.
+so a merged pull request has been through all four. Started by hand, it runs on all of them or on those you name.
+Changes to Markdown files alone do not start it. A push takes about 45 of the account's GitHub Actions minutes.
 
 ## Before publishing on the Play Store
 
