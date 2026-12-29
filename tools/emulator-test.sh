@@ -32,7 +32,7 @@ scenario() { # description, function and its arguments
   echo; echo "=== $title"
   mark
   set +e; (set -e; "$@"); code=$?; set -e
-  app_log | grep -vE "^\S+ \S+ +[0-9]+ +[0-9]+ [A-Z] \S+ *: \s+at " | tail -70 || true
+  app_log | grep -vE "^\S+ \S+ +[0-9]+ +[0-9]+ [A-Z] \S+ *: \s+at " | tail -250 || true
   if [ $code -eq 0 ]; then echo "PASS: $title"; else echo "FAIL: $title"; FAILED+=("$title"); fi
 }
 

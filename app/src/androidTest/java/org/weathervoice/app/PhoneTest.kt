@@ -553,12 +553,13 @@ class PhoneTest {
         }
         val f = Forecast(INDIA.toInt(), hours, emptyList())
         val storm = Dangers.all.first { it.id == Dangers.STORM }
-        val own = storm.copy(id = "own", message = "OK!", conditions = listOf(Condition(Measure.GUST), Condition(Measure.HUMIDITY)))
+        val own = storm.copy(id = "own", message = "OK!", conditions = listOf(Condition(Measure.RAIN_CHANCE), Condition(Measure.TEMPERATURE, value = 25)))
         val event = Event(now + 3 * 3600, now + 6 * 3600, hours.subList(13, 16), false)
         for (lang in Lang.entries) {
             fun say(name: String, texts: List<Utterance>) = texts.forEach {
                 Log.i(TAG, "Say ${lang.code} $name: ${it.text}")
                 assertTrue(it.text, '%' !in it.text && "null" !in it.text)
+                assertFalse("no weather in: ${it.text}", Regex(": *([.।]|$)").containsMatchIn(it.text))
             }
             for (a in listOf(storm, own)) for (word in RiskWord.entries) {
                 val e = event.copy(start = if (word == RiskWord.AGAIN) now - 60 else if (word == RiskWord.LATER) now + 15 * 3600 else event.start)
