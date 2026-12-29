@@ -5,6 +5,8 @@ language, even when the app is closed.
 
 - **Places:** several saved places, plus the phone's current location.
 - **Alerts, set per place:** daily forecast at any times, rain and storms, heat, cold, strong wind, UV, air quality.
+- **Rain as you like it:** shown from any chance on, even 1 percent, and read aloud only from a higher one, for example 70.
+  Likely rain then has a sound of its own. Rain and storms can also be told in a few words.
 - **My alerts:** alerts the user makes from any mix of conditions (type of weather, temperature, humidity, chance and
   amount of rain, wind, UV, air quality), all at the same time or any one of them. Each can speak before the weather
   starts, when it starts, when it will end and the evening before, with the user's own message.
@@ -45,7 +47,14 @@ Android 8.0 or newer. Xiaomi, Oppo, Vivo and some others also need "auto-start" 
 - **Severe** means a thunderstorm, 20 mm of rain in an hour, gusts from 75 km/h, or 45 °C, for alerts that are
   switched on. Severe alerts use the alarm volume, so they are heard on silent. "Total silence" still mutes them.
 - **Repeats:** the same alert comes again after 6 hours (rain, storm, wind) or 12 hours (others), or sooner if it
-  becomes severe.
+  becomes severe or if slight rain becomes likely.
+- **Slight and likely rain:** if rain is read aloud from a higher chance than it is shown, the higher one makes it
+  *likely*: a second alert, read aloud, in Android's channel "Likely rain", whose sound the button in the rain card
+  leads to. It keeps to quiet hours and silent. Thunderstorms and very heavy rain are always read aloud and stay severe.
+- **Time and chance fit together:** the time of an alert is that of the first hour with at least half of the highest
+  chance ahead, so 5 percent in an hour and 75 in five hours is told as five hours. Limits from 50 percent on count as
+  they are. The Listen page does the same for each day.
+- **Short messages** leave out the time, and the place if there is only one, but never the danger.
 - **Own alerts:** the forecast is hourly, so they start and end on the hour. A pause of one hour does not end an event,
   and an event that shifts by an hour is not announced again. "When it will end" speaks in the last hour. One marked
   important speaks in quiet hours and on silent, whatever the setting for severe weather.

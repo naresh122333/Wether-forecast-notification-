@@ -372,7 +372,8 @@ abstract class Look : Activity() {
             }
         }
         fun side(res: Int, name: Int, by: Int) = iconButton(res, "${getString(name)}: $title", circle = true) {
-            value = (value + by).coerceIn(range)
+            // To the next multiple of the step, also from the end of a range such as 1 to 100 in steps of 10.
+            value = ((if (by > 0) Math.floorDiv(value, step) + 1 else Math.floorDiv(value - 1, step)) * step).coerceIn(range)
             show()
             change(value)
         }

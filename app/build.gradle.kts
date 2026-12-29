@@ -13,7 +13,7 @@ android {
         targetSdk = 36
         // CI passes its run number so each APK installs as an update over the last one.
         versionCode = (findProperty("versionCode") as String?)?.toInt() ?: 1
-        versionName = "1.6"
+        versionName = "1.7"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -44,6 +44,9 @@ android {
         disable += "GradleDependency" // only test libraries, updated when there is a reason to
     }
 }
+
+// ScriptTest reads them.
+tasks.withType<Test>().configureEach { inputs.files("../tools/emulator-test.sh", fileTree("src/androidTest")) }
 
 dependencies {
     // The app itself uses only the Android platform; these are for tests.

@@ -3,6 +3,7 @@ package org.weathervoice.app.ui
 import android.content.Intent
 import android.os.Bundle
 import android.view.Gravity
+import android.view.View
 import android.widget.LinearLayout
 import org.weathervoice.app.R
 import org.weathervoice.app.alerts.Checker
@@ -10,6 +11,7 @@ import org.weathervoice.app.alerts.Messages
 import org.weathervoice.app.alerts.Notifier
 import org.weathervoice.app.alerts.Scheduler
 import org.weathervoice.app.alerts.VoiceService
+import org.weathervoice.app.core.Alert
 import org.weathervoice.app.core.AlertType
 import org.weathervoice.app.core.Limit
 import org.weathervoice.app.core.Place
@@ -58,7 +60,7 @@ class PlaceActivity : BaseActivity() {
                     }, weight())
                 })
             }
-            limit(AlertType.RAIN, R.string.rain_min, r.rain, 10..100, 10) { rules, l -> rules.copy(rain = l) }
+            limit(AlertType.RAIN, R.string.rain_min, r.rain, 1..100, 10, { rain() }) { rules, l -> rules.copy(rain = l) }
             limit(AlertType.HOT, R.string.hot_above, r.hot, 15..55, 1) { rules, l -> rules.copy(hot = l) }
             limit(AlertType.COLD, R.string.cold_below, r.cold, -30..30, 1) { rules, l -> rules.copy(cold = l) }
             limit(AlertType.WIND, R.string.wind_above, r.wind, 10..150, 5) { rules, l -> rules.copy(wind = l) }
@@ -123,20 +125,47 @@ class PlaceActivity : BaseActivity() {
         addView(toggle(getString(R.string.aloud), null, r.dailyAloud) { on -> save { it.copy(dailyAloud = on) } })
     }
 
+    /** [more] is what this kind of weather has beyond the others. It depends on the limit, and changes with it. */
     private fun LinearLayout.limit(
-        type: AlertType, valueTitle: Int, l: Limit, range: IntRange, step: Int, put: (Rules, Limit) -> Rules,
+        type: AlertType, valueTitle: Int, l: Limit, range: IntRange, step: Int, more: LinearLayout.() -> Unit = {}, put: (Rules, Limit) -> Rules,
     ) = card(tight = true) {
         var now = l
+        val below = column()
         fun set(next: Limit) {
             if (next.copy(aloud = now.aloud) != now) store.clearLedger(placeId) // new limits deserve a fresh look
             now = next
             save { put(it, next) }
+            below.removeAllViews()
+            below.more()
         }
         addView(toggle(getString(Messages.title(type)), null, l.on, WeatherLook.icon(type)) { on -> set(now.copy(on = on)); draw() })
         if (l.on) {
             addView(stepper(getString(valueTitle), l.value, range, step) { set(now.copy(value = it)) })
             addView(toggle(getString(R.string.aloud), null, l.aloud) { set(now.copy(aloud = it)) })
+            addView(below.apply { more() })
         }
+    }
+
+    /** From what chance on rain is read aloud, with what sound it then comes, and in how many words. */
+    private fun LinearLayout.rain() {
+        val p = store.place(placeId) ?: return
+        val sound = textButton("${getString(R.string.sound)}: ${getString(R.string.likely_rain)}", icon = R.drawable.ic_bell) {
+            Setup.openSound(this@PlaceActivity, Notifier.LIKELY)
+        }
+        fun showSound() { sound.visibility = if (store.place(placeId)?.rules?.tellsSlightRain == true) View.VISIBLE else View.GONE }
+        if (p.rules.rain.aloud) {
+            addView(stepper(getString(R.string.voice_from), p.rules.likelyAt, p.rules.rain.value..100, 10) { v ->
+                save { it.copy(rainVoiceAt = v) }
+                store.clearLedger(placeId)
+                showSound()
+            })
+            addView(sound)
+            showSound()
+        }
+        val example = Messages.alert(
+            context, store.language, p.copy(rules = p.rules.copy(shortRain = true)), Alert(AlertType.RAIN, 70.0, 0, severe = false), 0, store.places().size < 2,
+        ).text
+        addView(toggle(getString(R.string.short_rain), "“$example”", p.rules.shortRain) { on -> save { it.copy(shortRain = on) } })
     }
 
     private fun nameField(p: Place) = textField(p.name, if (p.isCurrent) R.string.current_location else R.string.search_hint) { name ->

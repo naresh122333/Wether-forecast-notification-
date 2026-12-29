@@ -1,5 +1,0 @@
-<resources>
-    <string name="voice_from" formatted="false">बारिश की आवाज़ चेतावनी (%)</string>
-    <string name="short_rain">केवल प्रतिशत और गरज</string>
-    <string name="likely_rain">बारिश की अधिक संभावना</string>
-</resources>

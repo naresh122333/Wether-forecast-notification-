@@ -14,6 +14,7 @@ import android.os.PowerManager
 import android.provider.Settings
 import android.speech.tts.TextToSpeech
 import org.weathervoice.app.R
+import org.weathervoice.app.alerts.Notifier
 import org.weathervoice.app.alerts.Scheduler
 import org.weathervoice.app.alerts.Voices
 import org.weathervoice.app.data.Lang
@@ -96,6 +97,13 @@ object Setup {
     }
 
     fun openAppSettings(a: Activity) = open(a, Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, packageUri(a)))
+
+    /** Android's page for one kind of notification, where its sound is chosen. */
+    fun openSound(a: Activity, channel: String) {
+        Notifier.createChannels(a) // or there may be no such page yet
+        open(a, Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, a.packageName)
+            .putExtra(Settings.EXTRA_CHANNEL_ID, channel))
+    }
 
     /** Google's engine has all the languages offered here, so it is where a missing voice comes from. */
     fun installVoice(a: Activity) {

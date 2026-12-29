@@ -191,4 +191,8 @@
     <string name="part_night">रात्री</string>
     <string name="clock">%1$s %2$s</string>
     <string name="none">%1$s: काही नाही.</string>
+    <string name="voice_from" formatted="false">इतक्या शक्यतेपासून वाचून दाखवा (%)</string>
+    <string name="short_rain">छोटा संदेश</string>
+    <string name="likely_rain">पावसाची जास्त शक्यता</string>
+    <string name="sound">आवाज</string>
 </resources>

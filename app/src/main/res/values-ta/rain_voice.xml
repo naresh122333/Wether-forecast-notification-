@@ -1,5 +1,0 @@
-<resources>
-    <string name="voice_from" formatted="false">மழை குரல் எச்சரிக்கை (%)</string>
-    <string name="short_rain">சதவீதம் மற்றும் இடிமழை மட்டும்</string>
-    <string name="likely_rain">மழைக்கு அதிக வாய்ப்பு</string>
-</resources>

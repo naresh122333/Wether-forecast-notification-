@@ -22,7 +22,8 @@ object Outlook {
         return listOf(
             one(
                 AlertType.RAIN, Condition(Measure.WEATHER, skies = setOf(Sky.STORM)),
-                Condition(Measure.RAIN_AMOUNT, value = AlertRules.HEAVY_RAIN_MM.toInt()), Condition(Measure.RAIN_CHANCE, value = r.rain.value),
+                Condition(Measure.RAIN_AMOUNT, value = AlertRules.HEAVY_RAIN_MM.toInt()),
+                *setOf(r.rain.value, r.likelyAt).map { Condition(Measure.RAIN_CHANCE, value = it) }.toTypedArray(),
             ),
             one(AlertType.HOT, Condition(Measure.TEMPERATURE, value = r.hot.value)),
             one(AlertType.COLD, Condition(Measure.TEMPERATURE, above = false, value = r.cold.value)),
@@ -34,14 +35,28 @@ object Outlook {
 
     /** Up to [count] days from today, as far as the forecast goes. Days without anything are empty, not missing. */
     fun days(alerts: List<MyAlert>, f: Forecast, nowSec: Long, count: Int): List<OutlookDay> {
-        val events = alerts.flatMap { a -> MyAlertRules.events(a, f, nowSec).map { a to it } }
+        val events = alerts.associateWith { MyAlertRules.events(it, f, nowSec) }
         val today = f.localEpochDay(nowSec)
         val last = f.localEpochDay(f.hours.lastOrNull()?.time ?: return emptyList())
         return (today..minOf(last, today + count - 1)).map { day ->
             val begin = day * 86400L - f.offsetSeconds
             val since = maxOf(begin, nowSec)
-            OutlookDay(day, events.mapNotNull { (a, e) -> span(a, e, since, begin + 86400L) }.sortedBy { it.from ?: 0L })
+            val end = begin + 86400L
+            val hours = f.hours.filter { it.time < end && it.time + 3600 > since }
+            val spans = events.flatMap { (a, always) ->
+                val here = fitted(a, hours)
+                (if (here == a) always else MyAlertRules.events(here, f, nowSec)).mapNotNull { span(a, it, since, end) }
+            }
+            OutlookDay(day, spans.sortedBy { it.from ?: 0L })
         }
+    }
+
+    /** Rain with a limit that fits the chance on this day, or a slight chance all day would hide when it is likely. */
+    private fun fitted(a: MyAlert, hours: List<Hour>): MyAlert {
+        if (a.id != AlertType.RAIN.name) return a
+        val (chances, others) = a.conditions.partition { it.measure == Measure.RAIN_CHANCE }
+        val from = AlertRules.rainFrom(AlertRules.peak(hours), chances.map { it.value })
+        return a.copy(conditions = others + Condition(Measure.RAIN_CHANCE, value = from))
     }
 
     /** In order of time and dangers first. What several alerts have to say about the same hours is said once. */

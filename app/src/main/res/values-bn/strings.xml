@@ -191,4 +191,8 @@
     <string name="part_night">রাত</string>
     <string name="clock">%1$s %2$sটা</string>
     <string name="none">%1$s: কিছু নেই।</string>
+    <string name="voice_from" formatted="false">এই সম্ভাবনা থেকে পড়ে শোনান (%)</string>
+    <string name="short_rain">ছোট বার্তা</string>
+    <string name="likely_rain">বৃষ্টির প্রবল সম্ভাবনা</string>
+    <string name="sound">শব্দ</string>
 </resources>

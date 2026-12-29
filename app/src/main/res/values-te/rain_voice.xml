@@ -1,5 +1,0 @@
-<resources>
-    <string name="voice_from" formatted="false">వర్షం వచ్చే అవకాశం ఇంత ఉంటే చదవాలి (%)</string>
-    <string name="short_rain">శాతం, ఉరుముల సమాచారం మాత్రమే</string>
-    <string name="likely_rain">వర్షం వచ్చే అవకాశం ఎక్కువ</string>
-</resources>

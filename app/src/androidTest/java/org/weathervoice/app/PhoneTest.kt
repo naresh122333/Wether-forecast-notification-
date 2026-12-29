@@ -37,6 +37,7 @@ import org.junit.rules.TestName
 import org.junit.runner.RunWith
 import org.weathervoice.app.alerts.Checker
 import org.weathervoice.app.alerts.Messages
+import org.weathervoice.app.alerts.Notifier
 import org.weathervoice.app.alerts.Scheduler
 import org.weathervoice.app.alerts.Speaker
 import org.weathervoice.app.alerts.Utterance
@@ -633,6 +634,61 @@ class PhoneTest {
         tap("OK")
         find(By.textStartsWith("Choose exactly the weather"), "an empty list again")
         assertTrue(store.alerts().isEmpty())
+    }
+
+    /** Slight rain is only shown. Once it is likely, it comes again: read aloud, and with a sound of its own. */
+    @Test fun likelyRainIsReadAloud() {
+        val store = Store(app)
+        store.quietOn = false
+        store.withoutDangers()
+        val rain = silentRules.copy(leadHours = 6, rain = Limit(true, 1), rainVoiceAt = 70)
+        store.add(Place("p", "Guntur", 16.3, 80.4, rules = rain))
+        val hour = System.currentTimeMillis() / 1000 / 3600 * 3600
+        fun check(chance: Int): List<String> {
+            fake(hour, 12, temp = { 25 }, chance = { if (it in 3..5) chance else 2 }, code = { 3 })
+            return Checker.run(app, 0).speech.map { it.text }
+        }
+        fun shownAs(channel: String) = waitFor("a notification of the kind $channel", 10) {
+            notifications.activeNotifications.any { it.tag == "RAIN:p" && it.notification.channelId == channel }
+        }
+        assertEquals("slight rain is not read aloud", emptyList<String>(), check(30))
+        shownAs("alerts")
+        val said = check(75).single()
+        assertTrue(said, said.matches(Regex("Guntur: it may rain in about [23] hours\\. Chance 75 percent\\.")))
+        shownAs(Notifier.LIKELY)
+        assertEquals("nothing is repeated", emptyList<String>(), check(80))
+
+        store.update("p") { it.copy(rules = it.rules.copy(shortRain = true)) }
+        for (lang in Lang.entries) {
+            store.language = lang
+            store.clearLedger("p")
+            val brief = check(80).single()
+            Log.i(TAG, "Short rain ${lang.code}: $brief")
+            assertTrue(brief, "80" in brief && '%' !in brief && "Guntur" !in brief && brief.length < 60)
+        }
+    }
+
+    /** The rain card of a place, up to Android's page for the sound. */
+    @Test fun rainByHand() {
+        fakeWeather(storm = false)
+        val store = Store(app)
+        store.withoutDangers()
+        store.add(Place("p", "Guntur", 16.3, 80.4, rules = silentRules.copy(rain = Limit(true, 50))))
+        assertNotNull(Weather.refresh(store, store.place("p")!!))
+        open(PlaceActivity::class.java, "p")
+        find(By.text("43°"), "the weather")
+        scrollTo("Short message")
+        repeat(5) { click(By.desc("Less: Chance of rain at least (%)"), "minus button") } // 40, 30, 20, 10, 1
+        repeat(7) { click(By.desc("More: Read aloud from (%)"), "plus button") } // 10 to 70
+        tap("Short message")
+        picture("rain-card")
+        val rules = store.place("p")!!.rules
+        assertEquals(silentRules.copy(rain = Limit(true, 1), rainVoiceAt = 70, shortRain = true), rules)
+        tap("Sound: Likely rain")
+        find(By.pkg("com.android.settings").textContains("Likely rain"), "Android's page for its sound")
+        picture("rain-sound")
+        device.pressBack()
+        find(By.text("Short message"), "the app again")
     }
 
     /** Every sentence in every language, for reading in the log. */
