@@ -685,7 +685,10 @@ class PhoneTest {
         val rules = store.place("p")!!.rules
         assertEquals(silentRules.copy(rain = Limit(true, 1), rainVoiceAt = 70, shortRain = true), rules)
         tap("Sound: Likely rain")
-        find(By.pkg("com.android.settings").textContains("Likely rain"), "Android's page for its sound")
+        waitFor("Android's page for its sound") { // newer versions draw its name themselves, so that it is no text
+            fun there() = By.pkg("com.android.settings")
+            listOf(there().textContains("Likely rain"), there().descContains("Likely rain"), there().text("Show notifications")).any(device::hasObject)
+        }
         picture("rain-sound")
         device.pressBack()
         find(By.text("Short message"), "the app again")
