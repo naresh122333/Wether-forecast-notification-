@@ -4,6 +4,10 @@ on:
   push:
     paths-ignore: ['**.md']
   workflow_dispatch:
+    inputs:
+      versions:
+        description: Android versions (API levels) to test on
+        default: '["28", "34", "36", "37.0"]'
 
 permissions:
   contents: read
@@ -43,8 +47,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # The oldest and newest version before a merge, the two in between after it, all when started by hand.
-        api: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '["28", "34", "36", "37.0"]' || github.ref == 'refs/heads/main' && '["34", "36"]' || '["28", "37.0"]') }}
+        # The oldest and newest version before a merge, the two in between after it, any when started by hand.
+        api: ${{ fromJSON(inputs.versions || github.ref == 'refs/heads/main' && '["34", "36"]' || '["28", "37.0"]') }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/download-artifact@v7
@@ -66,6 +70,9 @@ jobs:
           cores: ${{ env.CORES }}
           disable-animations: true
           script: ./tools/emulator-test.sh
+      - name: Pictures, if the commit message asks for them
+        if: always() && contains(github.event.head_commit.message, '[pictures]')
+        run: for f in build/phone/screens/*.jpg; do [ -f "$f" ] && base64 -w 3000 "$f" | sed "s/^/PIC $(basename "$f") /"; done; true
       - uses: actions/upload-artifact@v6
         if: always()
         with:

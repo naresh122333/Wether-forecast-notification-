@@ -1,9 +1,6 @@
 package org.weathervoice.app.ui
 
 import android.os.Bundle
-import android.view.View
-import android.widget.RadioButton
-import android.widget.RadioGroup
 import org.weathervoice.app.R
 import org.weathervoice.app.alerts.Notifier
 import org.weathervoice.app.alerts.Utterance
@@ -36,8 +33,8 @@ class SettingsActivity : BaseActivity() {
         card {
             addView(toggle(getString(R.string.quiet_hours), null, store.quietOn) { store.quietOn = it; draw() })
             if (store.quietOn) {
-                addView(timeRow(R.string.quiet_from, store.quietFrom) { store.quietFrom = it })
-                addView(timeRow(R.string.quiet_to, store.quietTo) { store.quietTo = it })
+                addView(timeRow(R.string.quiet_from, store.quietFrom) { store.quietFrom = it; draw() })
+                addView(timeRow(R.string.quiet_to, store.quietTo) { store.quietTo = it; draw() })
             }
         }
         card { addView(toggle(getString(R.string.respect_silent), null, store.respectSilent) { store.respectSilent = it }) }
@@ -48,28 +45,6 @@ class SettingsActivity : BaseActivity() {
             addView(label(getString(R.string.phone_help), bold = true))
             addView(label(getString(R.string.phone_help_desc), 14f, soft = true))
         }
-    }
-
-    private fun choices(names: List<String>, selected: Int, pick: (Int) -> Unit) = RadioGroup(this).apply {
-        names.forEachIndexed { i, name ->
-            addView(RadioButton(context).apply {
-                id = i + 1
-                text = name
-                textSize = 16f
-                minHeight = dp(48)
-                setTextColor(getColor(R.color.ink))
-            }, RadioGroup.LayoutParams(MATCH, WRAP))
-        }
-        if (selected >= 0) check(selected + 1)
-        setOnCheckedChangeListener { _, id -> if (id > 0) pick(id - 1) }
-    }
-
-    private fun timeRow(title: Int, minutes: Int, save: (Int) -> Unit): View = row {
-        addView(label(getString(title), soft = true), weight())
-        addView(textButton(clock(minutes)) { pickTime(minutes) { save(it); draw() } }.apply {
-            textSize = 18f
-            contentDescription = "${getString(title)}: ${clock(minutes)}"
-        })
     }
 
     private fun test() {

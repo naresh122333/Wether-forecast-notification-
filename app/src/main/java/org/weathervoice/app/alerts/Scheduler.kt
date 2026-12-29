@@ -14,7 +14,9 @@ import android.os.Build
 import android.os.SystemClock
 import android.util.Log
 import org.weathervoice.app.core.DailySchedule
+import org.weathervoice.app.core.MyAlertRules
 import org.weathervoice.app.data.Store
+import org.weathervoice.app.data.Weather
 import java.time.ZoneId
 
 object Scheduler {
@@ -32,7 +34,7 @@ object Scheduler {
             // Without a connection it still warns from the saved forecast: storms are when networks fail.
             jobs.schedule(job(context, REGULAR).setPeriodic(30 * 60_000L).build())
         }
-        scheduleNextDaily(context)
+        scheduleNext(context)
     }
 
     /** One check as soon as there is a connection, to replace a forecast that could not be refreshed. */
@@ -46,14 +48,24 @@ object Scheduler {
     fun canBeExact(c: Context) =
         Build.VERSION.SDK_INT < 31 || c.getSystemService(AlarmManager::class.java).canScheduleExactAlarms()
 
-    fun scheduleNextDaily(context: Context) {
+    /** Sets the alarm for the next daily forecast or moment of the user's own alerts, whichever comes first. */
+    fun scheduleNext(context: Context) {
         val alarms = context.getSystemService(AlarmManager::class.java)
         val intent = PendingIntent.getBroadcast(
             context, 0, Intent(context, AlarmReceiver::class.java),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        val times = Store(context).places().filter { it.rules.dailyOn }.flatMap { it.rules.dailyTimes }
-        val next = DailySchedule.next(times, System.currentTimeMillis(), ZoneId.systemDefault())
+        val store = Store(context)
+        val now = System.currentTimeMillis()
+        val places = store.places()
+        val alerts = store.alerts().filter { a -> a.on && places.any { a.appliesTo(it.id) } }
+        val times = places.filter { it.rules.dailyOn }.flatMap { it.rules.dailyTimes } +
+            alerts.filter { it.eveningBefore }.map { it.eveningAt }
+        val moments = if (alerts.isEmpty()) emptyList() else places.flatMap { p ->
+            val forecast = Weather.cached(store, p.id, Checker.USABLE_AGE_MS) ?: return@flatMap emptyList()
+            alerts.filter { it.appliesTo(p.id) }.mapNotNull { MyAlertRules.nextMoment(it, forecast, now / 1000) }.map { it * 1000 }
+        }
+        val next = (moments + listOfNotNull(DailySchedule.next(times, now, ZoneId.systemDefault()))).minOrNull()
         if (next == null) {
             alarms.cancel(intent)
             return
@@ -91,7 +103,7 @@ object Scheduler {
     }
 }
 
-/** A daily forecast is due, or a warning is waiting to be spoken. */
+/** A daily forecast or a moment of the user's own alerts is due, or a warning is waiting to be spoken. */
 class AlarmReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
         val waiting = Utterance.decode(intent?.getStringArrayExtra(VoiceService.TEXTS))
@@ -99,8 +111,8 @@ class AlarmReceiver : BroadcastReceiver() {
             VoiceService.start(context, VoiceService.SPEAK, waiting)
             return
         }
-        Log.i("Scheduler", "Time for a daily forecast")
-        Scheduler.scheduleNextDaily(context)
+        Log.i("Scheduler", "Time for a check")
+        Scheduler.scheduleNext(context)
         if (!VoiceService.start(context, VoiceService.CHECK)) Scheduler.checkWhenOnline(context)
     }
 }
@@ -125,7 +137,7 @@ class CheckJob : JobService() {
                     // Repeating the extra check itself leaves growing pauses while the service is down.
                     if (params.jobId == Scheduler.WHEN_ONLINE) again = true else Scheduler.checkWhenOnline(this)
                 }
-                Scheduler.scheduleNextDaily(this)
+                Scheduler.scheduleNext(this)
                 if (result.speech.isNotEmpty() && !Scheduler.speak(this, result.speech)) {
                     // Heard only up to Android 16, and a job lasts 10 minutes at most.
                     val s = Speaker(this)

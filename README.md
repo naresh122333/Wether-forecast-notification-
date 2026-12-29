@@ -5,6 +5,9 @@ language, even when the app is closed.
 
 - **Places:** several saved places, plus the phone's current location.
 - **Alerts, set per place:** daily forecast at any times, rain and storms, heat, cold, strong wind, UV, air quality.
+- **My alerts:** alerts the user makes from any mix of conditions (type of weather, temperature, humidity, chance and
+  amount of rain, wind, UV, air quality), all at the same time or any one of them. Each can speak before the weather
+  starts, when it starts, when it will end and the evening before, with the user's own message.
 - **Languages:** English, Hindi, Telugu, Tamil, Kannada, Malayalam, Marathi, Bengali, for both text and voice.
 - **Quiet rules:** quiet hours (10 pm to 6 am unless changed), silent and Do Not Disturb, and never during a call.
   Severe alerts can override the first two.
@@ -26,15 +29,18 @@ Android 8.0 or newer. Xiaomi, Oppo, Vivo and some others also need "auto-start" 
 
 | Part | What it does |
 | --- | --- |
-| `core/` | Plain Kotlin: alert rules, repeat protection, daily times, quiet rules, reading the service's answers |
+| `core/` | Plain Kotlin: built-in alert rules, the user's own alerts, repeat protection, daily times, quiet rules, reading the service's answers |
 | `data/` | Settings, download, place search, location, languages |
-| `alerts/` | `Scheduler` (alarm for daily forecasts, check every 30 minutes), `Checker`, `Notifier`, `VoiceService`, `Speaker`, `Voices` |
-| `ui/` | The four screens and the setup steps |
+| `alerts/` | `Scheduler` (alarm for daily forecasts and own alerts, check every 30 minutes), `Checker`, `Notifier`, `VoiceService`, `Speaker`, `Voices` |
+| `ui/` | The six screens and the setup steps |
 
 - **Severe** means a thunderstorm, 20 mm of rain in an hour, gusts from 75 km/h, or 45 °C, for alerts that are
   switched on. Severe alerts use the alarm volume, so they are heard on silent. "Total silence" still mutes them.
 - **Repeats:** the same alert comes again after 6 hours (rain, storm, wind) or 12 hours (others), or sooner if it
   becomes severe.
+- **Own alerts:** the forecast is hourly, so they start and end on the hour. A pause of one hour does not end an event,
+  and an event that shifts by an hour is not announced again. "When it will end" speaks in the last hour. One marked
+  important speaks in quiet hours and on silent, whatever the setting for severe weather.
 - **On time:** daily forecasts are read from the last check if it is under 45 minutes old, so they do not wait for the
   network. Downloads are given 30 seconds.
 - **No connection:** forecasts and warnings then come from the last forecast if it is under 12 hours old, and a new one
@@ -52,8 +58,8 @@ The app uses no third-party libraries. `./gradlew testDebugUnitTest lintDebug as
 closed, in deep sleep, around a phone call and after a restart.
 
 GitHub does all of this on every push: on Android 9 and 17 for other branches, and on Android 14 and 16 for `main`,
-so a merged pull request has been through all four. Started by hand, it runs on all of them. Changes to Markdown files
-alone do not start it. A push takes about 35 of the account's GitHub Actions minutes.
+so a merged pull request has been through all four. Started by hand, it runs on all of them or on those you name.
+Changes to Markdown files alone do not start it. A push takes about 45 of the account's GitHub Actions minutes.
 
 ## Before publishing on the Play Store
 

@@ -11,7 +11,7 @@ object OpenMeteo {
     private fun at(lat: Double, lon: Double) = String.format(Locale.ROOT, "latitude=%.2f&longitude=%.2f", lat, lon)
 
     fun forecastUrl(lat: Double, lon: Double) = "https://api.open-meteo.com/v1/forecast?${at(lat, lon)}" +
-        "&hourly=temperature_2m,precipitation_probability,precipitation,weather_code,wind_gusts_10m,uv_index" +
+        "&hourly=temperature_2m,relative_humidity_2m,precipitation_probability,precipitation,weather_code,wind_gusts_10m,uv_index" +
         "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max" +
         "&timezone=auto&timeformat=unixtime&forecast_days=3"
 
@@ -35,7 +35,7 @@ object OpenMeteo {
             val t = times.getLong(i)
             Hour(
                 t, h.num("temperature_2m", i), h.num("precipitation_probability", i), h.num("precipitation", i),
-                h.code(i), h.num("wind_gusts_10m", i), h.num("uv_index", i), aqi[t] ?: Double.NaN,
+                h.code(i), h.num("wind_gusts_10m", i), h.num("uv_index", i), aqi[t] ?: Double.NaN, h.num("relative_humidity_2m", i),
             )
         }
         val offset = root.optInt("utc_offset_seconds")

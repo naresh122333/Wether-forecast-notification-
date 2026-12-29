@@ -1,11 +1,6 @@
 package org.weathervoice.app.ui
 
-import android.app.AlertDialog
 import android.os.Bundle
-import android.text.Editable
-import android.text.InputType
-import android.text.TextWatcher
-import android.widget.EditText
 import android.widget.LinearLayout
 import org.weathervoice.app.R
 import org.weathervoice.app.alerts.Messages
@@ -79,22 +74,9 @@ class PlaceActivity : BaseActivity() {
         if (l.on) addView(stepper(getString(valueTitle), l.value, range, step) { set(now.copy(value = it)) })
     }
 
-    private fun nameField(p: Place) = EditText(this).apply {
-        setText(p.name)
-        hint = getString(if (p.isCurrent) R.string.current_location else R.string.search_hint)
-        inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS
-        minHeight = dp(48)
-        setTextColor(getColor(R.color.ink))
-        setHintTextColor(getColor(R.color.ink_soft))
-        addTextChangedListener(object : TextWatcher {
-            override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) = Unit
-            override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) = Unit
-            override fun afterTextChanged(s: Editable) {
-                val name = s.toString().trim()
-                // A searched place cannot be left nameless; it keeps its last name.
-                if (name.isNotEmpty() || p.isCurrent) store.update(placeId) { it.copy(name = name) }
-            }
-        })
+    private fun nameField(p: Place) = textField(p.name, if (p.isCurrent) R.string.current_location else R.string.search_hint) { name ->
+        // A searched place cannot be left nameless; it keeps its last name.
+        if (name.isNotEmpty() || p.isCurrent) store.update(placeId) { it.copy(name = name) }
     }
 
     private fun save(change: (Rules) -> Rules) {
@@ -105,7 +87,7 @@ class PlaceActivity : BaseActivity() {
     private fun saveDaily(change: (Rules) -> Rules) {
         store.update(placeId) { it.copy(rules = change(it.rules)) }
         store.setLastDaily(placeId, System.currentTimeMillis()) // a time already past today waits for tomorrow
-        Scheduler.scheduleNextDaily(this)
+        Scheduler.scheduleNext(this)
     }
 
     private fun removeTime(t: Int) = confirm(getString(R.string.remove_time, clock(t))) {
@@ -117,13 +99,6 @@ class PlaceActivity : BaseActivity() {
         store.remove(placeId)
         Scheduler.ensure(this)
         finish()
-    }
-
-    private fun confirm(question: String, yes: () -> Unit) {
-        AlertDialog.Builder(this).setMessage(question)
-            .setNegativeButton(getString(R.string.cancel), null)
-            .setPositiveButton(getString(R.string.ok)) { _, _ -> yes() }
-            .show()
     }
 
     private fun listen() {

@@ -56,7 +56,7 @@ class Speaker(private val context: Context) {
     private fun speakOne(tts: TextToSpeech, u: Utterance, asked: Boolean, deadline: Long): Boolean {
         while (!cancelled.get()) {
             // Decided again after every wait: quiet hours may have begun during the call.
-            val gate = gate(u.severe, asked)
+            val gate = gate(u, asked)
             when (gate) {
                 Gate.MUTE -> return false
                 Gate.HOLD -> {
@@ -77,14 +77,14 @@ class Speaker(private val context: Context) {
         return false
     }
 
-    private fun gate(severe: Boolean, asked: Boolean): Gate {
+    private fun gate(u: Utterance, asked: Boolean): Gate {
         if (asked) return if (inCall()) Gate.HOLD else Gate.SPEAK
         val filter = context.getSystemService(NotificationManager::class.java).currentInterruptionFilter
         val dnd = filter != NotificationManager.INTERRUPTION_FILTER_ALL && filter != NotificationManager.INTERRUPTION_FILTER_UNKNOWN
         return SpeechGate.decide(
-            severe, inCall(), Notifier.quietNow(store),
+            u.severe || u.always, inCall(), Notifier.quietNow(store),
             phoneSilent = dnd || audio.ringerMode != AudioManager.RINGER_MODE_NORMAL,
-            respectSilent = store.respectSilent, severeOverride = store.severeOverride,
+            respectSilent = store.respectSilent, severeOverride = u.always || store.severeOverride,
         )
     }
 

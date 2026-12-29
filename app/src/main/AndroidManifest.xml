@@ -45,6 +45,8 @@
         </activity>
         <activity android:name=".ui.SearchActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".ui.PlaceActivity" android:exported="false" android:windowSoftInputMode="stateHidden|adjustResize" />
+        <activity android:name=".ui.MyAlertsActivity" android:exported="false" />
+        <activity android:name=".ui.AlertActivity" android:exported="false" android:windowSoftInputMode="stateHidden|adjustResize" />
         <activity android:name=".ui.SettingsActivity" android:exported="false" />
 
         <service

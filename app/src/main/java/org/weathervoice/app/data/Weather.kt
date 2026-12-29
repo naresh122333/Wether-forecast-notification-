@@ -6,6 +6,7 @@ import android.os.SystemClock
 import android.util.Log
 import org.weathervoice.app.core.Forecast
 import org.weathervoice.app.core.GeoResult
+import org.weathervoice.app.core.Measure
 import org.weathervoice.app.core.OpenMeteo
 import org.weathervoice.app.core.Place
 import java.io.IOException
@@ -56,7 +57,7 @@ object Weather {
     /** Downloads and stores fresh weather, or returns null if that fails. */
     fun refresh(store: Store, place: Place): Forecast? = try {
         val raw = get(OpenMeteo.forecastUrl(place.lat, place.lon))
-        val air = if (!place.rules.aqi.on) null else try { // a second download, so only for those who use it
+        val air = if (!needsAir(store, place)) null else try { // a second download, so only for those who use it
             get(OpenMeteo.airUrl(place.lat, place.lon))
         } catch (e: IOException) {
             Log.w(TAG, "No air quality this time", e)
@@ -69,6 +70,9 @@ object Weather {
         Log.w(TAG, "Weather download failed", e)
         null
     }
+
+    private fun needsAir(store: Store, place: Place) =
+        place.rules.aqi.on || store.alerts().any { it.on && it.appliesTo(place.id) && it.uses(Measure.AIR) }
 
     /**
      * Forecasts that are at most [maxAgeMs] old, by place id. Downloads what is missing, all places at once.

@@ -1,19 +1,26 @@
 package org.weathervoice.app.ui
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
 import android.os.Build
+import android.text.Editable
+import android.text.InputType
+import android.text.TextWatcher
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowInsets
 import android.widget.Button
+import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ProgressBar
+import android.widget.RadioButton
+import android.widget.RadioGroup
 import android.widget.ScrollView
 import android.widget.Switch
 import android.widget.TextView
@@ -169,6 +176,53 @@ abstract class BaseActivity : Activity() {
         addView(side("−", R.string.less, -step), LinearLayout.LayoutParams(dp(48), dp(48)))
         addView(shown)
         addView(side("+", R.string.more, step), LinearLayout.LayoutParams(dp(48), dp(48)))
+    }
+
+    /** One of several, below each other or, for two short ones, beside each other if the text is not enlarged. */
+    protected fun choices(names: List<String>, selected: Int, short: Boolean = false, pick: (Int) -> Unit) = RadioGroup(this).apply {
+        val beside = short && resources.configuration.fontScale <= 1.15f
+        orientation = if (beside) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
+        names.forEachIndexed { i, name ->
+            addView(RadioButton(context).apply {
+                id = i + 1
+                text = name
+                textSize = if (beside) 15f else 16f
+                minHeight = dp(48)
+                setTextColor(getColor(R.color.ink))
+            }, if (beside) RadioGroup.LayoutParams(0, WRAP, 1f) else RadioGroup.LayoutParams(MATCH, WRAP))
+        }
+        if (selected >= 0) check(selected + 1)
+        setOnCheckedChangeListener { _, id -> if (id > 0) pick(id - 1) }
+    }
+
+    protected fun timeRow(title: Int, minutes: Int, save: (Int) -> Unit): View = row {
+        addView(label(getString(title), soft = true), weight())
+        addView(textButton(clock(minutes)) { pickTime(minutes, save) }.apply {
+            textSize = 18f
+            contentDescription = "${getString(title)}: ${clock(minutes)}"
+        })
+    }
+
+    protected fun confirm(question: String, yes: () -> Unit) {
+        AlertDialog.Builder(this).setMessage(question)
+            .setNegativeButton(getString(R.string.cancel), null)
+            .setPositiveButton(getString(R.string.ok)) { _, _ -> yes() }
+            .show()
+    }
+
+    /** Calls back with the trimmed text after every keystroke. */
+    protected fun textField(text: String, hint: Int, changed: (String) -> Unit) = EditText(this).apply {
+        setText(text)
+        this.hint = getString(hint)
+        inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+        minHeight = dp(48)
+        setTextColor(getColor(R.color.ink))
+        setHintTextColor(getColor(R.color.ink_soft))
+        addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) = Unit
+            override fun afterTextChanged(s: Editable) = changed(s.toString().trim())
+        })
     }
 
     protected fun clock(minutes: Int): String = LocalTime.of(minutes / 60, minutes % 60)

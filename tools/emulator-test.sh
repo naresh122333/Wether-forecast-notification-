@@ -24,13 +24,13 @@ log_since_mark() { adb logcat -d "$@" | sed "0,/$(cat "$OUT/mark")/d"; } # filte
 
 app_log() { log_since_mark -s PhoneTest Speaker Voices VoiceService CheckJob Checker Scheduler Weather AudioHardening AndroidRuntime:E; }
 
-scenario() { # description, function
-  echo; echo "=== $1"
-  local code
+scenario() { # description, function and its arguments
+  local code title="$1"; shift
+  echo; echo "=== $title"
   mark
-  set +e; (set -e; "$2"); code=$?; set -e
+  set +e; (set -e; "$@"); code=$?; set -e
   app_log | grep -vE "^\S+ \S+ +[0-9]+ +[0-9]+ [A-Z] \S+ *: \s+at " | tail -70 || true
-  if [ $code -eq 0 ]; then echo "PASS: $1"; else echo "FAIL: $1"; FAILED+=("$1"); fi
+  if [ $code -eq 0 ]; then echo "PASS: $title"; else echo "FAIL: $title"; FAILED+=("$title"); fi
 }
 
 in_app() { # test names
@@ -83,15 +83,15 @@ close_app() { # home, then until the process is gone, then the screen off
 }
 
 # A place whose alert is always due, and nothing announced yet, with the app closed.
-closed_with_warning_due() { # network: enable | disable
+closed_with_warning_due() { # network: enable | disable, test that prepares it
   network "$1"
-  in_app seedWarning
+  in_app "${2:-seedWarning}"
   start_app
   # Android runs the first check by itself soon after the app opens. Let it finish, so that the only check
   # from here on is the one that the test starts.
   for _ in $(seq 1 30); do if spoken; then break; fi; sleep 1; done
   close_app
-  adb shell "run-as $PKG sed -i '/ledger:/d' shared_prefs/weather_voice.xml"
+  adb shell "run-as $PKG sed -i '/ledger:/d;/told:/d' shared_prefs/weather_voice.xml"
   mark
 }
 
@@ -105,7 +105,7 @@ check_history() {
 
 spoken() { log_since_mark -s PhoneTest Speaker | has "Spoke 1 of 1"; }
 
-expect_speech() { # seconds
+expect_speech() { # seconds, kind of sound if it matters
   local now player="" end=$((SECONDS + $1))
   while [ $SECONDS -lt $end ]; do
     now=$(adb shell dumpsys audio | grep "state:started" | grep -E "CONTENT_TYPE_SPEECH|content=1 " | tail -1 || true)
@@ -119,6 +119,7 @@ expect_speech() { # seconds
         log_since_mark | grep "AudioHardening background playback" | grep -v "would be"; then
         echo "Android muted it"; return 1
       fi
+      [[ $player == *"${2:-}"* ]] || { echo "It should have been played as $2"; return 1; }
       return 0
     fi
     sleep 0.5
@@ -131,7 +132,7 @@ expect_speech() { # seconds
 setup_steps() { notifications revoke; exact_alarms deny; battery_limits on; in_app setupButtonsLeadToTheRightPlace; }
 
 inside() {
-  in_app addingAPlaceByHand homeShowsWhatABackgroundCheckBrings screens alertsOnceInTheChosenLanguage realServiceAnswers searchInEveryLanguage \
+  in_app addingAPlaceByHand homeShowsWhatABackgroundCheckBrings myAlertByHand ownAlertSentences screens alertsOnceInTheChosenLanguage realServiceAnswers searchInEveryLanguage \
     currentLocation quietRules
 }
 
@@ -145,9 +146,9 @@ location_steps() {
 
 network() { adb shell svc wifi "$1"; adb shell svc data "$1"; }
 
-daily_asleep() {
+spoken_on_time() { # test that plans it for a set minute, start of the notification's tag
   battery_limits on; exact_alarms allow
-  in_app seedDaily
+  in_app "$1"
   local due; due=$(log_since_mark -s PhoneTest | sed -nE 's/.*Due at ([0-9:]{5}).*/\1/p' | tail -1)
   start_app
   close_app
@@ -157,7 +158,7 @@ daily_asleep() {
   expect_speech 180
   network enable
   log_since_mark -s PhoneTest Speaker | has -E " $due:[0-3][0-9]\..*Spoke 1 of 1" || { echo "Not within 40 seconds of $due"; return 1; }
-  adb shell dumpsys notification --noredact | has "daily:daily"
+  adb shell dumpsys notification --noredact | has "$2"
   [ "$API" -lt 34 ] || log_since_mark -s PhoneTest Speaker | has "Spoke 1 of 1 in te"
 }
 
@@ -175,6 +176,14 @@ warning_offline() {
   deep_sleep
   regular_check
   expect_speech 60
+}
+
+important_on_silent() {
+  battery_limits off; exact_alarms allow
+  closed_with_warning_due enable seedMyImportant
+  deep_sleep
+  regular_check
+  expect_speech 60 USAGE_ALARM
 }
 
 warning_by_alarm() {
@@ -253,7 +262,9 @@ scenario "everything inside the app" inside
 scenario "the setup buttons work" setup_steps
 notifications grant
 [ "$API" -lt 31 ] || scenario "current location can be switched on by hand" location_steps
-scenario "daily forecast is spoken on time with the app closed, in deep sleep, without a connection" daily_asleep
+scenario "daily forecast is spoken on time with the app closed, in deep sleep, without a connection" spoken_on_time seedDaily daily:daily
+scenario "own alert is spoken when its weather starts, with the app closed, in deep sleep, without a connection" spoken_on_time seedMyStart mine:mine
+scenario "own important alert is spoken in quiet hours on a silent phone, with the app closed" important_on_silent
 scenario "warning is spoken with the app closed, in deep sleep, without battery limits" warning_asleep
 scenario "warning is spoken with the app closed, in deep sleep, without a connection" warning_offline
 scenario "warning is spoken with the app closed, with battery limits but exact alarms allowed" warning_by_alarm
