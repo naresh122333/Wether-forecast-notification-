@@ -33,7 +33,8 @@ Alerts come from forecasts. They are not official warnings.
 2. Unzip it, copy `app-debug.apk` to the phone and open it. Android asks you to allow installing from that app.
 3. Open Weather Voice, choose a language, add a place, and tap **Fix** on each item in the yellow setup card.
    The card disappears when nothing is missing.
-4. In **Settings**, tap **Test the voice**.
+4. In **Settings**, tap **Test the voice**, then **Test with the app closed**: close the app, and it speaks after a minute.
+   If it stays silent, the phone stops closed apps and needs "auto-start" allowed in the app's settings.
 
 Android 8.0 or newer.
 

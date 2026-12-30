@@ -198,4 +198,6 @@
     <string name="next_notification">पुढची सूचना: %1$s</string>
     <string name="last_check">शेवटची तपासणी: %1$s.</string>
     <string name="setup_autostart">फोनने ॲप बंद करू नये म्हणून ऑटो-स्टार्टला परवानगी द्या</string>
+    <string name="test_closed">ॲप बंद करून तपासा</string>
+    <string name="test_closed_how">आता ॲप बंद करा. एका मिनिटात फोन बोलेल. तो गप्प राहिला, तर फोन बंद ॲपला थांबवत आहे: मग ॲप सेटिंग्जमध्ये ऑटो-स्टार्टला परवानगी द्या.</string>
 </resources>

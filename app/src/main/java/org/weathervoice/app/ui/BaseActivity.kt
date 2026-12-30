@@ -6,6 +6,7 @@ import android.content.res.Configuration
 import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
+import android.text.Layout
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -122,6 +123,10 @@ abstract class BaseActivity : Look() {
             }
         }
         if (Build.VERSION.SDK_INT < 30) root.fitsSystemWindows = true
+        if (Build.VERSION.SDK_INT < 28) { // before Android 9, a text field further down took the cursor by itself, and the page went there
+            root.isFocusableInTouchMode = true
+            root.defaultFocusHighlightEnabled = false
+        }
         setContentView(root)
         if (oldScroll > 0) scroll.post { scroll.scrollTo(0, oldScroll) }
     }
@@ -190,7 +195,7 @@ abstract class BaseActivity : Look() {
     private fun skyFact(res: Int, text: String) = row {
         addView(icon(res, R.color.on_sky_soft, 18))
         space(6)
-        addView(label(text, 14f, color = R.color.on_sky_soft), weight())
+        addView(label(text, 14f, color = R.color.on_sky_soft).apply { breakStrategy = Layout.BREAK_STRATEGY_BALANCED }, weight())
     }
 
     /** The next half day, three hours in each column. */
@@ -209,10 +214,10 @@ abstract class BaseActivity : Look() {
         })
     }
 
-    /** "6 pm", in the words of the phone if they are short enough for a column. */
+    /** "6 PM", in the words of the phone if they are short enough for a column. */
     private fun hourName(hour: Int): String {
         val half = LocalTime.of(hour, 0).format(DateTimeFormatter.ofPattern("a", store.language.locale))
-        return "${(hour + 11) % 12 + 1}\u00A0${half.takeIf { it.length <= 2 } ?: if (hour < 12) "AM" else "PM"}"
+        return "${(hour + 11) % 12 + 1}\u00A0${half.takeIf { it.length <= 2 } ?: if (hour < 12) "AM" else "PM"}".uppercase()
     }
 
     protected fun rain(chance: Double) = row {
@@ -261,8 +266,9 @@ abstract class BaseActivity : Look() {
             .show()
     }
 
+    /** "7:00 AM". Android writes "am" for India, but the alerts say "AM". */
     protected fun clock(minutes: Int): String = LocalTime.of(minutes / 60, minutes % 60)
-        .format(DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withLocale(store.language.locale))
+        .format(DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withLocale(store.language.locale)).uppercase()
 
     protected fun pickTime(start: Int, done: (Int) -> Unit) = android.app.TimePickerDialog(
         this, { _, h, m -> done(h * 60 + m) }, start / 60, start % 60, android.text.format.DateFormat.is24HourFormat(this),

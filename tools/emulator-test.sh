@@ -76,7 +76,11 @@ start_app() { # with the screen on, or Android would not really open it
 }
 
 close_app() { # home, then until the process is gone, then the screen off
-  adb shell input keyevent KEYCODE_HOME
+  if [ "$API" -lt 28 ]; then # its emulator ignores the key
+    adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.HOME > /dev/null
+  else
+    adb shell input keyevent KEYCODE_HOME
+  fi
   for _ in $(seq 1 60); do
     adb shell am kill $PKG
     sleep 1
@@ -85,7 +89,7 @@ close_app() { # home, then until the process is gone, then the screen off
       return 0
     fi
   done
-  echo "The app would not close"; return 1
+  echo "The app would not close"; adb shell dumpsys activity activities | grep -E "ResumedActivity|FocusedActivity" | head -3 || true; return 1
 }
 
 # A place whose alert is always due, and nothing announced yet, with the app closed.
@@ -140,7 +144,7 @@ setup_steps() { notifications revoke; exact_alarms deny; battery_limits on; in_a
 inside() {
   in_app addingAPlaceByHand homeShowsWhatABackgroundCheckBrings myAlertByHand highRiskByHand listenToTheComingWeather \
     languageInSettings turningThePhoneChangesNoAlert newWeatherDoesNotDisturbTyping likelyRainIsReadAloud rainByHand \
-    aNewLimitIsToldWithinAMinute \
+    aNewLimitIsToldWithinAMinute testWithTheAppClosedByHand \
     dangerIsRepeatedUntilItIsCalledOff alertsOnceInTheChosenLanguage ownAlertSentences riskAndOutlookSentences screens \
     realServiceAnswers outlookOfRealWeather searchInEveryLanguage currentLocation quietRules
 }
@@ -249,6 +253,9 @@ save_results() { # once, before the restart wipes the log
 trap save_results EXIT
 
 echo "Android API $API, part: $PART"
+if [ "$API" -lt 28 ]; then # there only root may switch the network
+  adb root; sleep 3; adb wait-for-device
+fi
 adb install -r -g app/build/outputs/apk/debug/app-debug.apk
 adb install -r -g app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
 adb logcat -G 8M; adb logcat -c || true

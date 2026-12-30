@@ -69,6 +69,27 @@ class LookoutTest {
         assertEquals(listOf(44.0 to "fan EVENING"), Lookout(Rules(hot = off), emptyList(), listOf(a)).week(tomorrow, t(0)))
     }
 
+    /** Rain at 2 PM appears in the forecast while the phone holds the regular check back: the alert must still be in time. */
+    @Test fun aChangedForecastIsNoticedWithinAnHour() {
+        val l = Lookout(Rules(), emptyList(), emptyList())
+        val before = forecast { calm(it) }
+        val after = forecast { h -> calm(h).copy(rainChance = if (h in 14..15) 80.0 else 4.0) }
+        for (minutes in 0..13 * 60 step 7) {
+            val changed = midnight + minutes * 60
+            var now = t(0)
+            var m = Memory()
+            while (true) {
+                val f = if (now < changed) before else after
+                val (news, remembered) = l.look(f, m, now, india)
+                if (news.isNotEmpty()) break
+                m = remembered
+                now = listOfNotNull(l.ahead(f, m, now, india).firstOrNull()?.first, Heartbeat.next(now * 1000, now * 1000) / 1000).min()
+            }
+            if (changed <= t(10)) assertEquals("changed after $minutes minutes: three hours before", t(11), now)
+            else assertTrue("changed after $minutes minutes: told after ${(now - changed) / 60}", now - maxOf(changed, t(11)) in 0..3600)
+        }
+    }
+
     /**
      * Any weather, with any settings: a check every ten minutes finds nothing that the closed app has not planned for, and at no
      * other time. So what the screen calls the next notification is what comes next. An own alert says one thing at a time: what

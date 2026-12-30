@@ -13,22 +13,21 @@ import android.content.Intent
 import android.os.Build
 import android.os.SystemClock
 import android.util.Log
+import org.weathervoice.app.R
 import org.weathervoice.app.core.Heartbeat
 import org.weathervoice.app.data.Store
 
 object Scheduler {
     private const val REGULAR = 3
     const val WHEN_ONLINE = 2
+    const val TEST = "test"
     private const val OLD_REGULAR = 1 // in version 1.0 it ran only with a connection
 
     /** Call when the app opens, after a restart and after settings change. */
     fun ensure(context: Context) {
         val jobs = context.getSystemService(JobScheduler::class.java)
         jobs.cancel(OLD_REGULAR)
-        val store = Store(context)
-        val none = store.places().isEmpty()
-        if (none) store.watchedFrom = 0 else if (store.watchedFrom == 0L) store.watchedFrom = System.currentTimeMillis()
-        if (none) {
+        if (Store(context).places().isEmpty()) {
             jobs.cancelAll()
         } else if (jobs.getPendingJob(REGULAR) == null) {
             // Without a connection it still warns from the saved forecast: storms are when networks fail.
@@ -61,17 +60,30 @@ object Scheduler {
             return
         }
         val now = System.currentTimeMillis()
-        val next = listOfNotNull(Planner.wakeUp(store, now), Heartbeat.next(store.lastCheck, now)).min().coerceAtLeast(notBeforeMs)
+        setAlarm(context, listOfNotNull(Planner.wakeUp(store, now), Heartbeat.next(store.lastCheck, now)).min().coerceAtLeast(notBeforeMs), intent)
+    }
+
+    private fun setAlarm(context: Context, atMs: Long, intent: PendingIntent) {
+        val alarms = context.getSystemService(AlarmManager::class.java)
         try {
             if (canBeExact(context)) {
-                alarms.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next, intent)
+                alarms.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, atMs, intent)
                 return
             }
         } catch (e: SecurityException) { // permission withdrawn in between
             Log.w("Scheduler", "Exact alarm refused", e)
         }
-        alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next, intent)
+        alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, atMs, intent)
     }
+
+    /** Tells something in a minute, the way alerts are told, so that the user can close the app and see whether the phone lets it. */
+    fun test(context: Context, said: Utterance) = setAlarm(
+        context, System.currentTimeMillis() + 60_000,
+        PendingIntent.getBroadcast(
+            context, 2, Intent(context, AlarmReceiver::class.java).putExtra(VoiceService.TEXTS, Utterance.encode(listOf(said))).putExtra(TEST, true),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        ),
+    )
 
     /**
      * Hands texts found by the regular check to [VoiceService]. From Android 17 only a foreground
@@ -95,11 +107,15 @@ object Scheduler {
     }
 }
 
-/** It is time for a check, or a warning is waiting to be spoken. */
+/** It is time for a check, or something is waiting to be spoken. */
 class AlarmReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
         val waiting = Utterance.decode(intent?.getStringArrayExtra(VoiceService.TEXTS))
         if (waiting.isNotEmpty()) {
+            if (intent?.hasExtra(Scheduler.TEST) == true) {
+                Log.i("Scheduler", "Time for the test")
+                Notifier.show(context, Scheduler.TEST, Notifier.Kind.MINE, R.string.test_closed, waiting.first())
+            }
             VoiceService.start(context, VoiceService.SPEAK, waiting)
             return
         }

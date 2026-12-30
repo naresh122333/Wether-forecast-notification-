@@ -412,6 +412,17 @@ class PhoneTest {
         assertEquals(100, store.speedPercent)
     }
 
+    @Test fun testWithTheAppClosedByHand() {
+        if (Build.VERSION.SDK_INT in 31..32) shell("appops set ${app.packageName} SCHEDULE_EXACT_ALARM allow")
+        open(SettingsActivity::class.java)
+        tapFor("Test with the app closed", By.textStartsWith("Now close the app"), "what to do")
+        picture("test-closed")
+        tap("OK")
+        device.pressHome()
+        waitFor("the test, a minute later", 100) { notifications.activeNotifications.any { it.tag == Scheduler.TEST } }
+        waitFor("a voice") { Speaker.isSpeaking }
+    }
+
     /** Turning the phone rebuilds the page, too, which once crashed the app and once changed what was chosen. */
     @Test fun turningThePhoneChangesNoAlert() {
         val store = Store(app)
@@ -486,7 +497,10 @@ class PhoneTest {
     private fun waitFor(what: String, seconds: Int = 60, isTrue: () -> Boolean) {
         val end = SystemClock.uptimeMillis() + seconds * 1000
         while (!isTrue()) {
-            assertTrue("Not in time: $what", SystemClock.uptimeMillis() < end)
+            if (SystemClock.uptimeMillis() >= end) {
+                picture("failed-${test.methodName}")
+                throw AssertionError("Not in time: $what")
+            }
             Thread.sleep(50)
         }
     }
@@ -512,12 +526,13 @@ class PhoneTest {
         val store = Store(app)
         store.quietOn = false
         store.withoutDangers()
-        store.add(Place("p", "Guntur", 16.3, 80.4, rules = silentRules))
+        store.add(Place("p", "Guntur", 16.3, 80.4, rules = silentRules.copy(hot = Limit(false, 40))))
         assertNotNull(Weather.refresh(store, store.place("p")!!))
         if (Build.VERSION.SDK_INT in 31..32) shell("appops set ${app.packageName} SCHEDULE_EXACT_ALARM allow")
         open(PlaceActivity::class.java, "p")
         find(By.text("43°"), "the weather")
         tap("Heat")
+        waitFor("heat is switched on", 10) { store.place("p")!!.rules.hot.on }
         waitFor("a notification about the heat", 100) { notifications.activeNotifications.any { it.tag == "HOT:p" } }
     }
 
@@ -877,16 +892,18 @@ class PhoneTest {
         checkQuiet(normal, severe, alarm)
         store.quietOn = false
 
-        shell("cmd notification allow_dnd ${app.packageName}")
-        Thread.sleep(500)
-        audio.ringerMode = AudioManager.RINGER_MODE_SILENT
-        try {
+        if (Build.VERSION.SDK_INT >= 28) { // earlier versions have no command that lets a test silence the phone
+            shell("cmd notification allow_dnd ${app.packageName}")
             Thread.sleep(500)
-            checkQuiet(normal, severe, alarm)
-            store.respectSilent = false
-            assertEquals("allowed on silent", 1, speak(normal).first)
-        } finally {
-            audio.ringerMode = AudioManager.RINGER_MODE_NORMAL
+            audio.ringerMode = AudioManager.RINGER_MODE_SILENT
+            try {
+                Thread.sleep(500)
+                checkQuiet(normal, severe, alarm)
+                store.respectSilent = false
+                assertEquals("allowed on silent", 1, speak(normal).first)
+            } finally {
+                audio.ringerMode = AudioManager.RINGER_MODE_NORMAL
+            }
         }
         store.readAloud = false
         assertEquals("reading aloud is off", 0, speak(severe).first)

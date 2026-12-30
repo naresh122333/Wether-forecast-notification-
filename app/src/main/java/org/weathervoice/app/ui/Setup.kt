@@ -54,8 +54,8 @@ object Setup {
         }
         if (needsAutoStart(a, store)) {
             step(a.getString(R.string.setup_autostart)) {
-                a.getSharedPreferences("setup", Context.MODE_PRIVATE).edit().putBoolean("autoStart", true).putBoolean("stopped", false).apply()
-                store.watchedFrom = System.currentTimeMillis() // from now on it should work
+                a.getSharedPreferences("setup", Context.MODE_PRIVATE).edit()
+                    .putBoolean("autoStart", true).putBoolean("stopped", false).putLong("since", System.currentTimeMillis()).apply()
                 openAutoStart(a)
             }
         }
@@ -70,10 +70,14 @@ object Setup {
     /** Asked for once on phones that are known for it, and on any phone that has kept the closed app from working. */
     private fun needsAutoStart(a: Activity, store: Store): Boolean {
         val prefs = a.getSharedPreferences("setup", Context.MODE_PRIVATE)
-        if (hasBatteryLimits(a)) {
-            if (store.watchedFrom > 0) store.watchedFrom = System.currentTimeMillis() // these come first, and may be all there is
-        } else if (Heartbeat.isStopped(store.lastCheck, store.watchedFrom, System.currentTimeMillis(), SystemClock.elapsedRealtime())) {
-            prefs.edit().putBoolean("stopped", true).apply() // the next check may come at any moment, now that the app is open
+        val since = prefs.getLong("since", 0) // when the closed app should have begun to check
+        val now = System.currentTimeMillis()
+        when {
+            // Battery limits come first, and may be all there is.
+            hasBatteryLimits(a) || store.places().isEmpty() -> if (since != 0L) prefs.edit().remove("since").apply()
+            since == 0L -> prefs.edit().putLong("since", now).apply()
+            // Remembered, because now that the app is open, the next check may come at any moment.
+            Heartbeat.isStopped(store.lastCheck, since, now, SystemClock.elapsedRealtime()) -> prefs.edit().putBoolean("stopped", true).apply()
         }
         val strict = STRICT.any { Build.MANUFACTURER.startsWith(it, ignoreCase = true) } // some add "Mobile Limited"
         return prefs.getBoolean("stopped", false) || (strict && !prefs.getBoolean("autoStart", false))

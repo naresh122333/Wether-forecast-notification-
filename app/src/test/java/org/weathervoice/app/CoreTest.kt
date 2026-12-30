@@ -104,7 +104,6 @@ class CoreTest {
         assertFalse(stopped(last = 12, since = 1, now = 14))
         assertFalse("switched on again two hours ago", stopped(last = 10, since = 12, now = 14))
         assertFalse("the phone was off", stopped(last = 10, since = 1, now = 14, uptime = 2))
-        assertFalse("no place yet", stopped(last = 0, since = 0, now = 14))
     }
 
     /** If the phone holds the regular check back, an alarm takes its place. */

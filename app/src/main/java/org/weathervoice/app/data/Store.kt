@@ -2,7 +2,6 @@ package org.weathervoice.app.data
 
 import android.content.Context
 import android.content.SharedPreferences
-import java.util.concurrent.ConcurrentHashMap
 import org.json.JSONArray
 import org.json.JSONObject
 import org.weathervoice.app.core.AlertType
@@ -17,6 +16,7 @@ import org.weathervoice.app.core.Outlook
 import org.weathervoice.app.core.Place
 import org.weathervoice.app.core.RiskState
 import org.weathervoice.app.core.Told
+import java.util.concurrent.ConcurrentHashMap
 
 /** Everything the app remembers. It stays on the phone. */
 class Store(context: Context) {
@@ -35,9 +35,8 @@ class Store(context: Context) {
     var severeOverride: Boolean by bool("severeOverride", true)
     var speedPercent: Int by int("speedPercent", 100)
 
-    /** When the app last checked by itself, and since when it should have done so. */
+    /** When the app last checked by itself. */
     var lastCheck: Long by long("lastCheck")
-    var watchedFrom: Long by long("watchedFrom")
 
     fun places(): List<Place> {
         val a = JSONArray(prefs.getString("places", "[]"))
