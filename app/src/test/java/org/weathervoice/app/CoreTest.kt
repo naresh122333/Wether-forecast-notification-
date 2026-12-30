@@ -15,59 +15,64 @@ class CoreTest {
     private fun forecast(vararg h: Hour) = Forecast(19800, h.toList(), emptyList())
     private fun hour(inHours: Int, temp: Double = 30.0, chance: Double = 0.0, mm: Double = 0.0, code: Int = 1, gust: Double = 5.0) =
         Hour(now + inHours * 3600L, temp, chance, mm, code, gust)
+    private fun alerts(f: Forecast, r: Rules, nowSec: Long) = AlertRules.find(f, r, nowSec).map { it.alert }
 
-    @Test fun calmWeatherIsSilent() = assertTrue(AlertRules.evaluate(forecast(hour(0), hour(1)), Rules(), now).isEmpty())
+    @Test fun calmWeatherIsSilent() = assertTrue(alerts(forecast(hour(0), hour(1)), Rules(), now).isEmpty())
 
     @Test fun rainOnlyInsideTheWarningWindow() {
-        val a = AlertRules.evaluate(forecast(hour(0), hour(2, chance = 60.0), hour(3, chance = 90.0)), Rules(), now).single()
+        val a = alerts(forecast(hour(0), hour(2, chance = 60.0), hour(3, chance = 90.0)), Rules(), now).single()
         assertEquals(Alert(AlertType.RAIN, 90.0, now + 7200, false), a)
-        assertTrue(AlertRules.evaluate(forecast(hour(4, chance = 90.0)), Rules(), now).isEmpty())
+        assertTrue(alerts(forecast(hour(4, chance = 90.0)), Rules(), now).isEmpty())
     }
 
     @Test fun stormReplacesRainAndIsSevere() {
-        val a = AlertRules.evaluate(forecast(hour(1, chance = 90.0), hour(2, code = 95)), Rules(), now).single()
+        val a = alerts(forecast(hour(1, chance = 90.0), hour(2, code = 95)), Rules(), now).single()
         assertEquals(AlertType.STORM, a.type)
         assertTrue(a.severe)
     }
 
     @Test fun veryHeavyRainIsSevere() =
-        assertTrue(AlertRules.evaluate(forecast(hour(1, mm = 25.0)), Rules(), now).single().severe)
+        assertTrue(alerts(forecast(hour(1, mm = 25.0)), Rules(), now).single().severe)
 
     @Test fun limitsReportThePeakAndWhenItStarts() {
-        val a = AlertRules.evaluate(forecast(hour(0), hour(1, temp = 41.0), hour(2, temp = 44.0)), Rules(), now).single()
+        val a = alerts(forecast(hour(0), hour(1, temp = 41.0), hour(2, temp = 44.0)), Rules(), now).single()
         assertEquals(Alert(AlertType.HOT, 44.0, now + 3600, false), a)
     }
 
     @Test fun coldUsesTheLowest() {
-        val a = AlertRules.evaluate(forecast(hour(0, temp = 9.0), hour(1, temp = 4.0)), Rules(cold = Limit(true, 10)), now).single()
+        val a = alerts(forecast(hour(0, temp = 9.0), hour(1, temp = 4.0)), Rules(cold = Limit(true, 10)), now).single()
         assertEquals(4.0, a.value, 0.0)
     }
 
     @Test fun missingReadingsNeverAlert() {
         val all = Rules(cold = Limit(true, 10), uv = Limit(true, 1), aqi = Limit(true, 50))
-        assertTrue(AlertRules.evaluate(forecast(Hour(now)), all, now).isEmpty())
+        assertTrue(alerts(forecast(Hour(now)), all, now).isEmpty())
     }
 
     @Test fun switchedOffAlertsStayOff() {
         val off = Rules(rain = Limit(false, 10), hot = Limit(false, 10), wind = Limit(false, 10))
-        assertTrue(AlertRules.evaluate(forecast(hour(0, 50.0, 100.0, 50.0, 99, 120.0)), off, now).isEmpty())
+        assertTrue(alerts(forecast(hour(0, 50.0, 100.0, 50.0, 99, 120.0)), off, now).isEmpty())
     }
 
     @Test fun ledgerStopsRepeatsButLetsWorseningThrough() {
-        val l = Ledger()
-        val rain = Alert(AlertType.RAIN, 60.0, now, false)
-        assertTrue(l.shouldSend(rain, now))
-        l.record(rain, now)
-        val saved = Ledger.decode(l.encode())
-        assertFalse(saved.shouldSend(rain, now + 1800))
-        assertTrue(saved.shouldSend(rain.copy(severe = true), now + 1800))
-        assertTrue(saved.shouldSend(rain, now + 7 * 3600))
+        val allDay = Period(now, now + 24 * 3600)
+        val rain = Found(Alert(AlertType.RAIN, 60.0, now, false), Level.USUAL, allDay, allDay)
+        assertTrue(Ledger().isNew(rain, now))
+        val told = Ledger().after(rain, now)
+        val saved = Ledger.decode(told.encode())
+        assertEquals(told, saved)
+        assertFalse(saved.isNew(rain, now + 1800))
+        assertTrue(saved.isNew(rain.copy(level = Level.SEVERE), now + 1800))
+        assertTrue("it still rains", saved.isNew(rain, now + 7 * 3600))
+        assertTrue("another limit", saved.without(listOf(AlertType.RAIN)).isNew(rain, now + 1800))
     }
 
     @Test fun rainAfterAnAnnouncedStormIsNotNews() {
-        val l = Ledger()
-        l.record(Alert(AlertType.STORM, 80.0, now, true), now)
-        assertFalse(l.shouldSend(Alert(AlertType.RAIN, 80.0, now, false), now + 3600))
+        fun rain(from: Int, to: Int) = Period(now + from * 3600, now + to * 3600)
+        val l = Ledger().after(Found(Alert(AlertType.STORM, 80.0, now, true), Level.SEVERE, rain(0, 4), rain(0, 1)), now)
+        fun isNew(p: Period) = l.isNew(Found(Alert(AlertType.RAIN, 80.0, p.start, false), Level.USUAL, p, p), now + 3600)
+        assertFalse(isNew(rain(0, 4)))
+        assertTrue("another shower in the evening", isNew(rain(6, 8)))
     }
 
     @Test fun damagedLedgerIsIgnored() = assertEquals("", Ledger.decode("x;RAIN,a,b;;HOT").encode())
@@ -90,6 +95,26 @@ class CoreTest {
         assertTrue("clock set back a day", DailySchedule.isDue(t, ms(11, 6), ms(10, 7) + 900, india))
         assertFalse("clock set back a day", DailySchedule.isDue(t, ms(11, 6), ms(10, 8), india))
         assertTrue("just after midnight", DailySchedule.isDue(listOf(1439), ms(9, 23), ms(10, 0, 5), india))
+    }
+
+    @Test fun noticesAPhoneThatStopsTheApp() {
+        fun stopped(last: Int, since: Int, now: Int, uptime: Int = 24) = Heartbeat.isStopped(last * 3600_000L, since * 3600_000L, now * 3600_000L, uptime * 3600_000L)
+        assertTrue("no check for four hours", stopped(last = 10, since = 1, now = 14))
+        assertTrue("not a single one since the watch began", stopped(last = 0, since = 10, now = 14))
+        assertFalse(stopped(last = 12, since = 1, now = 14))
+        assertFalse("switched on again two hours ago", stopped(last = 10, since = 12, now = 14))
+        assertFalse("the phone was off", stopped(last = 10, since = 1, now = 14, uptime = 2))
+        assertFalse("no place yet", stopped(last = 0, since = 0, now = 14))
+    }
+
+    /** If the phone holds the regular check back, an alarm takes its place. */
+    @Test fun looksEveryHourAtLeast() {
+        val minute = 60_000L
+        fun next(sinceLast: Int) = (Heartbeat.next(now * 1000 - sinceLast * minute, now * 1000) - now * 1000) / minute
+        assertEquals("right after a check", 60, next(0))
+        assertEquals(35, next(25))
+        assertEquals("overdue", 15, next(300))
+        assertEquals("the clock was set back", 60, next(-600))
     }
 
     @Test fun quietHoursAcrossMidnight() {

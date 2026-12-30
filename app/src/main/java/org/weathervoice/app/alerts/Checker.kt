@@ -3,17 +3,13 @@ package org.weathervoice.app.alerts
 import android.content.Context
 import android.util.Log
 import org.weathervoice.app.R
-import org.weathervoice.app.core.AlertRules
+import org.weathervoice.app.core.AlertType
 import org.weathervoice.app.core.DailySchedule
-import org.weathervoice.app.core.MyAlert
-import org.weathervoice.app.core.MyAlertRules
-import org.weathervoice.app.core.RiskRules
-import org.weathervoice.app.core.covers
+import org.weathervoice.app.core.Level
+import org.weathervoice.app.core.News
 import org.weathervoice.app.core.isAloud
-import org.weathervoice.app.core.isLikelyRain
 import org.weathervoice.app.data.Store
 import org.weathervoice.app.data.Weather
-import java.time.LocalTime
 import java.time.ZoneId
 
 /** One pass over all places: get the forecast, decide, notify. Returns what should be read aloud. */
@@ -39,14 +35,12 @@ object Checker {
         val nowSec = nowMs / 1000
         val speech = ArrayList<Utterance>()
 
-        val clock = LocalTime.now(zone)
-        val mine = store.alerts().filter { it.on }
-        val dangers = store.dangers().filter { it.on }
         val onlyPlace = store.places().size < 2
         val places = store.places().map { Weather.locate(context, store, it) }.filter { it.hasPosition }
         val forecasts = Weather.upToDate(store, places, maxAgeMs)
         val warnings = ArrayList<() -> Unit>() // shown last, because Android puts the newest on top
-        for (place in places) {
+        for (id in places.map { it.id }) {
+            val place = store.place(id) ?: continue // it may have been changed or deleted while the forecast was on its way
             val rules = place.rules
             val dailyDue = rules.dailyOn && DailySchedule.isDue(rules.dailyTimes, store.lastDaily(place.id, nowMs), nowMs, zone)
 
@@ -63,51 +57,40 @@ object Checker {
             }
             store.setLastDaily(place.id, nowMs)
 
-            // Dangers that are going on and own alerts of this very check, which built-in alerts would only repeat.
-            val told = ArrayList<MyAlert>()
-            for (danger in dangers) {
-                if (!danger.appliesTo(place.id)) continue
-                val step = store.stepRisk(danger.id, place.id) { RiskRules.step(danger, forecast, it, nowSec) }
-                val ahead = step.state != null
-                if (ahead) told += danger
-                if (step.word == null) continue
-                val said = Messages.risk(context, lang, place, danger, step, forecast.offsetSeconds, nowSec)
-                val key = Store.riskKey(danger.id, place.id)
-                warnings += { Notifier.show(context, key, Notifier.Kind.RISK, Messages.title(danger), said, reminds = ahead) }
-                if (danger.aloud) speech += said
-            }
-
-            for (alert in mine) {
-                if (!alert.appliesTo(place.id)) continue
-                val before = store.told(alert.id, place.id)
-                val due = MyAlertRules.due(alert, forecast, before, nowSec, clock.hour * 60 + clock.minute) ?: continue
-                val said = Messages.mine(context, lang, place, alert, due, forecast.offsetSeconds, nowSec)
-                Notifier.show(context, "mine:${alert.id}:${place.id}", Notifier.Kind.MINE, Messages.title(alert), said)
-                if (alert.aloud) speech += said
-                store.saveTold(alert.id, place.id, before.after(due, forecast.localEpochDay(nowSec)))
-                told += alert
-            }
-
-            val ledger = store.ledger(place.id)
-            for (alert in AlertRules.evaluate(forecast, rules, nowSec)) {
-                val likely = alert.isLikelyRain(rules)
-                if (!ledger.shouldSend(alert, nowSec, likely)) continue
-                ledger.record(alert, nowSec, likely)
-                val aloud = alert.isAloud(rules)
-                // One notification for the same weather, unless this one would be heard and the other not.
-                if (told.any { it.covers(alert.type) && (it.aloud || !aloud) && (it.highRisk || it.important || !alert.severe) }) continue
-                val said = Messages.alert(context, lang, place, alert, nowSec, onlyPlace)
-                val kind = when {
-                    alert.severe -> Notifier.Kind.SEVERE
-                    likely -> Notifier.Kind.LIKELY
-                    else -> Notifier.Kind.ALERT
+            val shown = HashSet<AlertType>()
+            for (news in store.remember(place.id) { store.lookout(place).look(forecast, it, nowSec, zone) }) when (news) {
+                is News.OfDanger -> {
+                    val said = Messages.risk(context, lang, place, news.danger, news.step, forecast.offsetSeconds, nowSec)
+                    warnings += {
+                        Notifier.show(
+                            context, Store.riskKey(news.danger.id, place.id), Notifier.Kind.RISK, Messages.title(news.danger), said,
+                            reminds = news.step.state != null,
+                        )
+                    }
+                    if (news.danger.aloud) speech += said
                 }
-                Notifier.show(context, "${alert.type}:${place.id}", kind, Messages.title(alert.type), said)
-                if (aloud) speech += said
+                is News.OfMine -> {
+                    val said = Messages.mine(context, lang, place, news.alert, news.due, forecast.offsetSeconds, nowSec)
+                    Notifier.show(context, "mine:${news.alert.id}:${place.id}", Notifier.Kind.MINE, Messages.title(news.alert), said)
+                    if (news.alert.aloud) speech += said
+                }
+                is News.OfLimit -> {
+                    val alert = news.found.alert
+                    val said = Messages.alert(context, lang, place, alert, nowSec, onlyPlace)
+                    val kind = when (news.found.level) {
+                        Level.SEVERE -> Notifier.Kind.SEVERE
+                        Level.LIKELY -> Notifier.Kind.LIKELY
+                        Level.USUAL -> Notifier.Kind.ALERT
+                    }
+                    // Two showers found at once are two notifications; later ones replace that of the first.
+                    val tag = if (shown.add(alert.type)) "${alert.type}" else "${alert.type}${alert.time}"
+                    Notifier.show(context, "$tag:${place.id}", kind, Messages.title(alert.type), said)
+                    if (alert.isAloud(rules)) speech += said
+                }
             }
-            store.saveLedger(place.id, ledger)
         }
         warnings.forEach { it() }
+        store.lastCheck = nowMs
         Log.i("Checker", "${places.size} places, ${forecasts.size} up to date, ${speech.size} to say")
         // Warnings first.
         return Result(speech.sortedByDescending { it.severe || it.always }, stale = forecasts.size < places.size)

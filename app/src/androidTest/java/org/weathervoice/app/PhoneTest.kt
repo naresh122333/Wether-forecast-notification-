@@ -1,7 +1,6 @@
 package org.weathervoice.app
 
 import android.app.NotificationManager
-import android.app.job.JobScheduler
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
@@ -41,6 +40,7 @@ import org.weathervoice.app.alerts.Notifier
 import org.weathervoice.app.alerts.Scheduler
 import org.weathervoice.app.alerts.Speaker
 import org.weathervoice.app.alerts.Utterance
+import org.weathervoice.app.core.AlertType
 import org.weathervoice.app.core.Condition
 import org.weathervoice.app.core.Dangers
 import org.weathervoice.app.core.Due
@@ -99,7 +99,7 @@ class PhoneTest {
         app.getSharedPreferences("setup", Context.MODE_PRIVATE).edit().clear().commit()
         notifications.cancelAll()
         shell("cmd statusbar collapse") // left open by a test that failed, it would cover the app
-        app.getSystemService(JobScheduler::class.java).cancelAll() // a check in between would say what the test waits for
+        Scheduler.ensure(app) // without a place it cancels alarm and checks, which would say what the test waits for
         Store(app).languageChosen = true
         if (audio.ringerMode != AudioManager.RINGER_MODE_NORMAL) audio.ringerMode = AudioManager.RINGER_MODE_NORMAL
     }
@@ -312,7 +312,7 @@ class PhoneTest {
         fun shown() = notifications.activeNotifications.filter { it.tag == key }.map { n ->
             n.notification.extras.getCharSequence("android.text").toString() to n.notification.actions.map { it.title.toString() }
         }
-        fun twoHoursLater() = store.stepRisk(Dangers.STORM, "p") { RiskStep(null, null, it!!.copy(last = it.last - 7200)) }
+        fun twoHoursLater() = store.remember("p") { m -> Unit to m.copy(risks = m.risks.mapValues { it.value.copy(last = it.value.last - 7200) }) }
 
         // The built-in storm alert would only repeat it, and the heat is to be written only.
         val first = Checker.run(app, 0).speech.single()
@@ -503,6 +503,22 @@ class PhoneTest {
         assertNotNull(Weather.refresh(store, store.place("p")!!)) // as a background check does
         find(By.textContains("43°"), "the weather, without touching the screen")
         find(By.desc(Pattern.compile("\\d+\\h[AaPp][Mm]: Thunderstorms, 43°, Rain 70%")), "the storm among the next hours")
+        find(By.textStartsWith("Next notification: "), "when the next notification comes")
+    }
+
+    /** With a limit that the weather already reaches, nobody should have to wait for the next regular check. */
+    @Test fun aNewLimitIsToldWithinAMinute() {
+        fakeWeather(storm = false)
+        val store = Store(app)
+        store.quietOn = false
+        store.withoutDangers()
+        store.add(Place("p", "Guntur", 16.3, 80.4, rules = silentRules))
+        assertNotNull(Weather.refresh(store, store.place("p")!!))
+        if (Build.VERSION.SDK_INT in 31..32) shell("appops set ${app.packageName} SCHEDULE_EXACT_ALARM allow")
+        open(PlaceActivity::class.java, "p")
+        find(By.text("43°"), "the weather")
+        tap("Heat")
+        waitFor("a notification about the heat", 100) { notifications.activeNotifications.any { it.tag == "HOT:p" } }
     }
 
     /** A background check may bring weather at any moment, also while a name is being typed. */
@@ -661,7 +677,7 @@ class PhoneTest {
         store.update("p") { it.copy(rules = it.rules.copy(shortRain = true)) }
         for (lang in Lang.entries) {
             store.language = lang
-            store.clearLedger("p")
+            store.forgetTold("p", AlertType.RAIN)
             val brief = check(80).single()
             Log.i(TAG, "Short rain ${lang.code}: $brief")
             assertTrue(brief, "80" in brief && '%' !in brief && "Guntur" !in brief && brief.length < 60)
@@ -948,14 +964,14 @@ class PhoneTest {
             find(By.text("Guntur"), "home")
             assertTrue(notifications.areNotificationsEnabled())
         }
-        if (Build.VERSION.SDK_INT >= 31) {
+        if (Build.VERSION.SDK_INT in 31..32) { // later versions grant it by themselves
             fix(R.string.setup_alarms)
             click(By.pkg("com.android.settings").textStartsWith("Allow setting alarms"), "Android's alarm switch")
             picture("setup-alarms")
             device.pressBack()
             find(By.text("Guntur"), "home")
-            assertTrue(Scheduler.canBeExact(app))
         }
+        assertTrue(Scheduler.canBeExact(app))
         fix(R.string.setup_battery)
         find(By.res("android:id/button1"), "allow")
         picture("setup-battery")
@@ -996,6 +1012,20 @@ class PhoneTest {
         )), ageHours = 2)
     }
 
+    /** Leaves the app waiting for rain in three hours and one to two minutes, of which a place warns three hours ahead. */
+    @Test fun seedRain() {
+        val store = Store(app)
+        if (Build.VERSION.SDK_INT >= 34) store.language = Lang.TELUGU
+        store.quietOn = false
+        store.withoutDangers()
+        val due = (System.currentTimeMillis() / 1000 + 119) / 60 * 60
+        Log.i(TAG, "Due at " + Instant.ofEpochSecond(due).atZone(ZoneId.systemDefault()).toLocalTime())
+        store.add(Place("place", "Hyderabad", 17.38, 78.46, rules = silentRules.copy(rain = Limit(true, 50))))
+        fake(due - 3600, 12, temp = { 25 }, chance = { if (it in 4..6) 80 else 0 }, code = { 3 })
+        assertNotNull(Weather.refresh(store, store.place("place")!!))
+        app.getSharedPreferences("weather_voice", Context.MODE_PRIVATE).edit().commit()
+    }
+
     /** Leaves the app waiting for heat that starts one to two minutes from now, with an own alert for its start. */
     @Test fun seedMyStart() {
         val store = Store(app)
@@ -1020,7 +1050,8 @@ class PhoneTest {
             Place("place", "Hyderabad", 17.38, 78.46, rules = silentRules), start = due,
             danger = heat.copy(conditions = listOf(Condition(Measure.TEMPERATURE, value = 40)), everyMinutes = 30),
         )
-        store.stepRisk(heat.id, "place") { RiskStep(null, null, RiskState(due, due + 3 * 3600, due - 1800)) } // reminded half an hour before
+        val reminded = RiskState(due, due + 3 * 3600, due - 1800) // half an hour before
+        store.remember("place") { Unit to it.copy(risks = mapOf(heat.id to reminded)) }
         app.getSharedPreferences("weather_voice", Context.MODE_PRIVATE).edit().commit()
     }
 

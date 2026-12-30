@@ -18,6 +18,8 @@ import org.weathervoice.app.core.RiskStep
 import org.weathervoice.app.data.Lang
 import org.weathervoice.app.data.Store
 import org.weathervoice.app.data.Weather
+import java.time.Instant
+import java.time.ZoneId
 
 class MainActivity : BaseActivity() {
     private var voiceMissing = false
@@ -63,13 +65,20 @@ class MainActivity : BaseActivity() {
         screen(getString(R.string.app_name), back = false, action) {
             wide(waiting().apply { if (!refreshing) visibility = View.INVISIBLE }, top = 0) // always there, so that nothing moves
             if (places.isEmpty()) welcome() else home(places)
-            if (places.isNotEmpty()) wide(label(getString(R.string.auto_refresh), 13f, soft = true), top = 20)
+            if (places.isNotEmpty()) wide(label(listOfNotNull(getString(R.string.auto_refresh), lastCheck()).joinToString(" "), 13f, soft = true), top = 20)
             wide(label(getString(R.string.attribution), 13f, soft = true).apply {
                 minHeight = dp(48)
                 pressable()
                 setOnClickListener { Setup.open(this@MainActivity, Intent(Intent.ACTION_VIEW, Uri.parse("https://open-meteo.com/"))) }
             }, top = 12)
         }
+    }
+
+    /** Tells whether the phone lets the closed app work. */
+    private fun lastCheck(): String? {
+        val at = store.lastCheck.takeIf { it > 0 } ?: return null
+        val offset = ZoneId.systemDefault().rules.getOffset(Instant.ofEpochMilli(at)).totalSeconds
+        return getString(R.string.last_check, Messages.dayAndClock(this, at / 1000, offset, System.currentTimeMillis() / 1000))
     }
 
     private fun LinearLayout.welcome() {
@@ -148,10 +157,11 @@ class MainActivity : BaseActivity() {
         draw()
         background({
             val ready = stale.map { Weather.locate(this, store, it) }.filter { it.hasPosition }
-            ready.size - Weather.upToDate(store, ready, if (force) 0 else 15 * 60_000L).size
+            val got = Weather.upToDate(store, ready, if (force) 0 else 15 * 60_000L).size
+            Scheduler.scheduleNext(applicationContext) // for the new forecast, even if the app has been closed meanwhile
+            ready.size - got
         }) { failed ->
             refreshing = false
-            Scheduler.scheduleNext(this) // the new forecast may bring a danger or an own alert before the next check
             if (failed > 0 && force) toast(R.string.network_error)
             redrawSoon()
             // A place added while this was running.

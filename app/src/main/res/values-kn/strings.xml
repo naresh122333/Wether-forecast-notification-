@@ -195,4 +195,7 @@
     <string name="short_rain">ಚಿಕ್ಕ ಸಂದೇಶ</string>
     <string name="likely_rain">ಮಳೆಯ ಸಾಧ್ಯತೆ ಹೆಚ್ಚು</string>
     <string name="sound">ಧ್ವನಿ</string>
+    <string name="next_notification">ಮುಂದಿನ ಸೂಚನೆ: %1$s</string>
+    <string name="last_check">ಕೊನೆಯ ಪರಿಶೀಲನೆ: %1$s.</string>
+    <string name="setup_autostart">ಫೋನ್ ಆ್ಯಪ್ ಅನ್ನು ನಿಲ್ಲಿಸದಂತೆ ಆಟೋ-ಸ್ಟಾರ್ಟ್‌ಗೆ ಅನುಮತಿ ನೀಡಿ</string>
 </resources>

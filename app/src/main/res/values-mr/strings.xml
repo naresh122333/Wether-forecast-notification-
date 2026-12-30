@@ -195,4 +195,7 @@
     <string name="short_rain">छोटा संदेश</string>
     <string name="likely_rain">पावसाची जास्त शक्यता</string>
     <string name="sound">आवाज</string>
+    <string name="next_notification">पुढची सूचना: %1$s</string>
+    <string name="last_check">शेवटची तपासणी: %1$s.</string>
+    <string name="setup_autostart">फोनने ॲप बंद करू नये म्हणून ऑटो-स्टार्टला परवानगी द्या</string>
 </resources>

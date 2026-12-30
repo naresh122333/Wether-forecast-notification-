@@ -46,7 +46,9 @@ in_app() { # test names
 
 # --- the state of the phone
 
-exact_alarms() { [ "$API" -lt 31 ] || adb shell appops set $PKG SCHEDULE_EXACT_ALARM "$1"; }
+# Only on Android 12 can the user forbid them: earlier they need no permission, and later the app has one for good.
+can_forbid_alarms() { [ "$API" -eq 31 ] || [ "$API" -eq 32 ]; }
+exact_alarms() { ! can_forbid_alarms || adb shell appops set $PKG SCHEDULE_EXACT_ALARM "$1"; }
 notifications() { [ "$API" -lt 33 ] || adb shell pm "$1" $PKG android.permission.POST_NOTIFICATIONS; }
 battery_limits() { # on | off
   if [ "$1" = off ]; then adb shell dumpsys deviceidle whitelist +$PKG; else adb shell dumpsys deviceidle whitelist -$PKG; fi > /dev/null
@@ -91,9 +93,9 @@ closed_with_warning_due() { # network: enable | disable, test that prepares it
   network "$1"
   in_app "${2:-seedWarning}"
   start_app
-  # Android runs the first check by itself soon after the app opens. Let it finish, so that the only check
-  # from here on is the one that the test starts.
-  for _ in $(seq 1 30); do if spoken; then break; fi; sleep 1; done
+  # Android runs the first check by itself soon after the app opens, or else the app's alarm does after a minute. Let it
+  # finish, so that the only check from here on is the one that the test starts.
+  for _ in $(seq 1 90); do if spoken; then break; fi; sleep 1; done
   close_app
   adb shell "run-as $PKG sed -i '/ledger:/d;/told:/d' shared_prefs/weather_voice.xml"
   mark
@@ -138,6 +140,7 @@ setup_steps() { notifications revoke; exact_alarms deny; battery_limits on; in_a
 inside() {
   in_app addingAPlaceByHand homeShowsWhatABackgroundCheckBrings myAlertByHand highRiskByHand listenToTheComingWeather \
     languageInSettings turningThePhoneChangesNoAlert newWeatherDoesNotDisturbTyping likelyRainIsReadAloud rainByHand \
+    aNewLimitIsToldWithinAMinute \
     dangerIsRepeatedUntilItIsCalledOff alertsOnceInTheChosenLanguage ownAlertSentences riskAndOutlookSentences screens \
     realServiceAnswers outlookOfRealWeather searchInEveryLanguage currentLocation quietRules
 }
@@ -267,13 +270,14 @@ echo "Load: $(adb shell uptime)"
 closed_part() { # what the app does while it is closed
   scenario "the voice is ready" one_voice
   scenario "daily forecast is spoken on time with the app closed, in deep sleep, without a connection" spoken_on_time seedDaily daily:daily
+  scenario "rain is announced three hours before, with the app closed, in deep sleep, without a connection" spoken_on_time seedRain RAIN:place
   scenario "own alert is spoken when its weather starts, with the app closed, in deep sleep, without a connection" spoken_on_time seedMyStart mine:mine
   scenario "reminder of a danger is spoken when it starts, with the app closed, in deep sleep, without a connection" spoken_on_time seedRisk risk:danger-heat
   scenario "own important alert is spoken in quiet hours on a silent phone, with the app closed" important_on_silent
   scenario "warning is spoken with the app closed, in deep sleep, without battery limits" warning_asleep
   scenario "warning is spoken with the app closed, in deep sleep, without a connection" warning_offline
   scenario "warning is spoken with the app closed, with battery limits but exact alarms allowed" warning_by_alarm
-  scenario "warning is spoken with the app closed and neither permission" warning_without_permissions
+  ! can_forbid_alarms || scenario "warning is spoken with the app closed and neither permission" warning_without_permissions
 }
 
 open_part() { # the screens, and what needs a call or a restart

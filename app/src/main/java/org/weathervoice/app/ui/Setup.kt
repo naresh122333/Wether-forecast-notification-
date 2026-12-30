@@ -11,12 +11,14 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.PowerManager
+import android.os.SystemClock
 import android.provider.Settings
 import android.speech.tts.TextToSpeech
 import org.weathervoice.app.R
 import org.weathervoice.app.alerts.Notifier
 import org.weathervoice.app.alerts.Scheduler
 import org.weathervoice.app.alerts.Voices
+import org.weathervoice.app.core.Heartbeat
 import org.weathervoice.app.data.Lang
 import org.weathervoice.app.data.Locator
 import org.weathervoice.app.data.Store
@@ -36,7 +38,7 @@ object Setup {
         if (voiceMissing && store.readAloud) {
             step(a.getString(R.string.setup_voice, store.language.label)) { installVoice(a) }
         }
-        if (!a.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(a.packageName)) {
+        if (hasBatteryLimits(a)) {
             step(a.getString(R.string.setup_battery)) { unlimitedBattery(a) }
         }
         if (Build.VERSION.SDK_INT >= 31 && !Scheduler.canBeExact(a)) {
@@ -50,7 +52,61 @@ object Setup {
             }
             if (!Locator.allowedInBackground(a)) step(a.getString(R.string.setup_location)) { askLocation(a) }
         }
+        if (needsAutoStart(a, store)) {
+            step(a.getString(R.string.setup_autostart)) {
+                a.getSharedPreferences("setup", Context.MODE_PRIVATE).edit().putBoolean("autoStart", true).putBoolean("stopped", false).apply()
+                store.watchedFrom = System.currentTimeMillis() // from now on it should work
+                openAutoStart(a)
+            }
+        }
         return out
+    }
+
+    /** These makers' phones stop every closed app unless its user allows otherwise. No app can see whether that is so. */
+    private val STRICT = listOf("Xiaomi", "Oppo", "Realme", "OnePlus", "Vivo", "Huawei", "Honor", "Tecno", "Infinix", "itel")
+
+    private fun hasBatteryLimits(a: Activity) = !a.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(a.packageName)
+
+    /** Asked for once on phones that are known for it, and on any phone that has kept the closed app from working. */
+    private fun needsAutoStart(a: Activity, store: Store): Boolean {
+        val prefs = a.getSharedPreferences("setup", Context.MODE_PRIVATE)
+        if (hasBatteryLimits(a)) {
+            if (store.watchedFrom > 0) store.watchedFrom = System.currentTimeMillis() // these come first, and may be all there is
+        } else if (Heartbeat.isStopped(store.lastCheck, store.watchedFrom, System.currentTimeMillis(), SystemClock.elapsedRealtime())) {
+            prefs.edit().putBoolean("stopped", true).apply() // the next check may come at any moment, now that the app is open
+        }
+        val strict = STRICT.any { Build.MANUFACTURER.startsWith(it, ignoreCase = true) } // some add "Mobile Limited"
+        return prefs.getBoolean("stopped", false) || (strict && !prefs.getBoolean("autoStart", false))
+    }
+
+    /** Where makers keep the switch for it. None of these pages is part of Android, so each may be missing or closed to other apps. */
+    private val AUTO_START = listOf(
+        "com.miui.securitycenter" to "com.miui.permcenter.autostart.AutoStartManagementActivity", // Xiaomi, Redmi, Poco
+        "com.coloros.safecenter" to "com.coloros.safecenter.permission.startup.StartupAppListActivity", // Oppo, Realme
+        "com.coloros.safecenter" to "com.coloros.safecenter.startupapp.StartupAppListActivity",
+        "com.oppo.safe" to "com.oppo.safe.permission.startup.StartupAppListActivity",
+        "com.vivo.permissionmanager" to "com.vivo.permissionmanager.activity.BgStartUpManagerActivity", // Vivo, iQOO
+        "com.iqoo.secure" to "com.iqoo.secure.ui.phoneoptimize.AddWhiteListActivity",
+        "com.oneplus.security" to "com.oneplus.security.chainlaunch.view.ChainLaunchAppListActivity",
+        "com.huawei.systemmanager" to "com.huawei.systemmanager.startupmgr.ui.StartupNormalAppListActivity", // Huawei, Honor
+        "com.huawei.systemmanager" to "com.huawei.systemmanager.optimize.process.ProtectActivity",
+        "com.transsion.phonemaster" to "com.cyin.himgr.autostart.AutoStartActivity", // Tecno, Infinix, itel
+        "com.samsung.android.lool" to "com.samsung.android.sm.battery.ui.BatteryActivity",
+        "com.samsung.android.lool" to "com.samsung.android.sm.ui.battery.BatteryActivity",
+    )
+
+    private fun openAutoStart(a: Activity) {
+        val opened = AUTO_START.any { (app, page) ->
+            try {
+                a.startActivity(Intent().setClassName(app, page))
+                true
+            } catch (e: ActivityNotFoundException) {
+                false
+            } catch (e: SecurityException) {
+                false
+            }
+        }
+        if (!opened) openAppSettings(a)
     }
 
     private fun packageUri(c: Context) = Uri.fromParts("package", c.packageName, null)

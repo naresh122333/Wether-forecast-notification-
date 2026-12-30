@@ -185,14 +185,8 @@ data class Told(val before: Long = 0, val start: Long = 0, val end: Long = 0, va
 object MyAlertRules {
     /** The events that are not over yet. A pause of a single hour does not end one. */
     fun events(a: MyAlert, f: Forecast, nowSec: Long): List<Event> {
-        val runs = ArrayList<MutableList<Hour>>()
-        for (h in f.hours) {
-            if (!a.matches(h)) continue
-            val run = runs.lastOrNull()
-            if (run != null && h.time - run.last().time <= 2 * 3600) run += h else runs += mutableListOf(h)
-        }
         val horizon = f.hours.lastOrNull()?.time ?: 0
-        return runs.map { Event(it.first().time, it.last().time + 3600, it, it.last().time >= horizon) }.filter { it.end > nowSec }
+        return f.hours.runs(a::matches).map { Event(it.first().time, it.last().time + 3600, it, it.last().time >= horizon) }.filter { it.end > nowSec }
     }
 
     /** What to say now, if anything. [phoneMinutes] is the time on the phone's clock. */
@@ -202,6 +196,8 @@ object MyAlertRules {
             val running = e.start <= nowSec
             if (a.atStart && running && !told.knows(Moment.START, e)) return Due(Moment.START, e)
             if (!running && e.start - nowSec <= a.hoursBefore * 3600L && !told.knows(Moment.BEFORE, e)) return Due(Moment.BEFORE, e)
+            // It has begun before there was a chance to tell: the alert is new, or the forecast has changed.
+            if (running && a.hoursBefore > 0 && !told.knows(Moment.BEFORE, e) && !told.knows(Moment.START, e)) return Due(Moment.START, e)
             if (a.atEnd && running && !e.open && e.end - nowSec <= 3600 && !told.knows(Moment.END, e)) return Due(Moment.END, e)
         }
         val today = f.localEpochDay(nowSec)
@@ -211,12 +207,18 @@ object MyAlertRules {
         return null
     }
 
-    /** When the alert next has something to say if the forecast stays as it is, apart from the evening before. */
-    fun nextMoment(a: MyAlert, f: Forecast, nowSec: Long): Long? = events(a, f, nowSec).flatMap { e ->
-        listOfNotNull(
-            (e.start - a.hoursBefore * 3600L).takeIf { a.hoursBefore > 0 },
-            e.start.takeIf { a.atStart },
-            (e.end - 3600).takeIf { a.atEnd && !e.open },
-        )
-    }.filter { it > nowSec }.minOrNull()
+    /**
+     * When the alert next has something to say if the forecast stays as it is, apart from the evening before: in a minute if
+     * it has now.
+     */
+    fun next(a: MyAlert, f: Forecast, told: Told, nowSec: Long, phoneMinutes: Int): Long? {
+        if (due(a, f, told, nowSec, phoneMinutes) != null) return nowSec + 60
+        return events(a, f, nowSec).flatMap { e ->
+            listOfNotNull(
+                (e.start - a.hoursBefore * 3600L).takeIf { a.hoursBefore > 0 && !told.knows(Moment.BEFORE, e) },
+                e.start.takeIf { a.atStart && !told.knows(Moment.START, e) },
+                (e.end - 3600).takeIf { a.atEnd && !e.open && !told.knows(Moment.END, e) },
+            )
+        }.filter { it > nowSec }.minOrNull()
+    }
 }

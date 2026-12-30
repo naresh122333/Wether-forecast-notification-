@@ -195,4 +195,7 @@
     <string name="short_rain">சுருக்கமான செய்தி</string>
     <string name="likely_rain">மழைக்கு அதிக வாய்ப்பு</string>
     <string name="sound">ஒலி</string>
+    <string name="next_notification">அடுத்த அறிவிப்பு: %1$s</string>
+    <string name="last_check">கடைசிச் சோதனை: %1$s.</string>
+    <string name="setup_autostart">ஃபோன் செயலியை நிறுத்தாமல் இருக்க ஆட்டோ-ஸ்டார்ட்டை அனுமதிக்கவும்</string>
 </resources>

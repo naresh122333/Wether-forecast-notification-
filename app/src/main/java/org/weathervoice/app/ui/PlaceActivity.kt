@@ -56,7 +56,7 @@ class PlaceActivity : BaseActivity() {
                     space(12)
                     addView(stepper(getString(R.string.lead), r.leadHours, 1..12, 1) { v ->
                         save { it.copy(leadHours = v) }
-                        store.clearLedger(placeId)
+                        planAnew()
                     }, weight())
                 })
             }
@@ -132,9 +132,10 @@ class PlaceActivity : BaseActivity() {
         var now = l
         val below = column()
         fun set(next: Limit) {
-            if (next.copy(aloud = now.aloud) != now) store.clearLedger(placeId) // new limits deserve a fresh look
+            val other = next.copy(aloud = now.aloud) != now
             now = next
             save { put(it, next) }
+            if (other) lookAnew(type) // what is due with the new limit is told within a minute
             below.removeAllViews()
             below.more()
         }
@@ -156,7 +157,7 @@ class PlaceActivity : BaseActivity() {
         if (p.rules.rain.aloud) {
             addView(stepper(getString(R.string.voice_from), p.rules.likelyAt, p.rules.rain.value..100, 10) { v ->
                 save { it.copy(rainVoiceAt = v) }
-                store.clearLedger(placeId)
+                lookAnew(AlertType.RAIN)
                 showSound()
             })
             addView(sound)
@@ -166,6 +167,16 @@ class PlaceActivity : BaseActivity() {
             context, store.language, p.copy(rules = p.rules.copy(shortRain = true)), Alert(AlertType.RAIN, 70.0, 0, severe = false), 0, store.places().size < 2,
         ).text
         addView(toggle(getString(R.string.short_rain), "“$example”", p.rules.shortRain) { on -> save { it.copy(shortRain = on) } })
+    }
+
+    private fun lookAnew(type: AlertType) {
+        if (type == AlertType.RAIN) store.forgetTold(placeId, type, AlertType.STORM) else store.forgetTold(placeId, type)
+        planAnew()
+    }
+
+    private fun planAnew() {
+        Scheduler.scheduleNext(this)
+        redrawSoon() // the weather card tells when the next notification comes
     }
 
     private fun nameField(p: Place) = textField(p.name, if (p.isCurrent) R.string.current_location else R.string.search_hint) { name ->

@@ -25,6 +25,24 @@ object DailySchedule {
     }
 }
 
+/** Whether the phone lets the closed app work. */
+object Heartbeat {
+    private const val HOUR_MS = 3600_000L
+
+    /**
+     * There is a check every half hour, but phones hold it back while they lie unused. They let an alarm through, so one takes
+     * its place an hour after the check at [lastMs]. If that is long past, not at once: the app may be busy with it.
+     */
+    fun next(lastMs: Long, nowMs: Long) = (lastMs + HOUR_MS).coerceIn(nowMs + HOUR_MS / 4, nowMs + HOUR_MS)
+
+    /**
+     * If there was no check for hours, neither since [lastMs] nor since they began at [sinceMs], although the phone was on, then
+     * something stops the closed app.
+     */
+    fun isStopped(lastMs: Long, sinceMs: Long, nowMs: Long, uptimeMs: Long) =
+        sinceMs > 0 && nowMs - maxOf(lastMs, sinceMs) > 3 * HOUR_MS && uptimeMs > 3 * HOUR_MS
+}
+
 object QuietHours {
     /** Minutes after midnight. The range may cross midnight; equal ends mean no quiet time. */
     fun contains(from: Int, to: Int, now: Int) = when {

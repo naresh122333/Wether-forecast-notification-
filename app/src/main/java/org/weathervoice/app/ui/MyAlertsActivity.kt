@@ -5,6 +5,7 @@ import android.view.Gravity
 import android.widget.LinearLayout
 import org.weathervoice.app.R
 import org.weathervoice.app.alerts.Messages
+import org.weathervoice.app.alerts.Planner
 import org.weathervoice.app.core.Dangers
 import org.weathervoice.app.core.Measure
 import org.weathervoice.app.core.MyAlert
@@ -30,7 +31,7 @@ class MyAlertsActivity : BaseActivity() {
 
     private fun LinearLayout.alertCard(a: MyAlert) = card(onClick = { edit(a.id) }) {
         val weather = Messages.summary(this@MyAlertsActivity, a)
-        val title = if (Dangers.isReadyMade(a.id)) getString(Messages.title(a)) else a.message.ifEmpty { weather }
+        val title = Planner.name(this@MyAlertsActivity, a)
         val place = a.placeId?.let(store::place)?.let { Messages.name(this@MyAlertsActivity, it) } ?: getString(R.string.all_places)
         addView(row {
             addView(badge(WeatherLook.icon(a), if (!a.on) Tint.OFF else if (risk) Tint.DANGER else Tint.ACCENT))

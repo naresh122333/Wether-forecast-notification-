@@ -18,6 +18,7 @@ import org.weathervoice.app.R
 import org.weathervoice.app.alerts.Checker
 import org.weathervoice.app.alerts.Messages
 import org.weathervoice.app.alerts.Notifier
+import org.weathervoice.app.alerts.Planner
 import org.weathervoice.app.alerts.Scheduler
 import org.weathervoice.app.core.Day
 import org.weathervoice.app.core.Forecast
@@ -162,11 +163,22 @@ abstract class BaseActivity : Look() {
                 if (!beside) addView(picture)
             }, top = if (onClick == null) 0 else 8)
             if (full) steps(f, nowSec, alone = onClick == null)
+            nextNotification(p)?.let { wide(skyFact(R.drawable.ic_bell, it), top = if (full) 10 else 6) }
             store.weather(p.id)?.let { w ->
                 val t = Instant.ofEpochMilli(w.fetchedMs).atZone(ZoneId.systemDefault())
-                wide(label(getString(R.string.updated, clock(t.hour * 60 + t.minute)), 13f, color = R.color.on_sky_soft), top = if (full) 10 else 6)
+                wide(label(getString(R.string.updated, clock(t.hour * 60 + t.minute)), 13f, color = R.color.on_sky_soft), top = if (full) 4 else 2)
             }
         }
+    }
+
+    /** When the next notification about a place is due, if the forecast stays as it is. */
+    private fun nextNotification(p: Place): String? {
+        val now = System.currentTimeMillis()
+        val next = Planner.next(store, p, now) ?: return null
+        val offset = ZoneId.systemDefault().rules.getOffset(Instant.ofEpochMilli(next.atMs)).totalSeconds
+        fun day(ms: Long) = Math.floorDiv(ms / 1000 + offset, 86_400L)
+        val at = "${Messages.dayName(this, day(next.atMs), day(now))} ${Messages.clock(this, next.atMs / 1000, offset)}"
+        return getString(R.string.next_notification, "$at · ${next.what(this)}")
     }
 
     /** On two lines, if it must be, "Low 25°" stays together. */

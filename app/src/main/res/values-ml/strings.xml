@@ -195,4 +195,7 @@
     <string name="short_rain">ചുരുക്കിയ സന്ദേശം</string>
     <string name="likely_rain">മഴയ്ക്ക് കൂടുതൽ സാധ്യത</string>
     <string name="sound">ശബ്ദം</string>
+    <string name="next_notification">അടുത്ത അറിയിപ്പ്: %1$s</string>
+    <string name="last_check">അവസാന പരിശോധന: %1$s.</string>
+    <string name="setup_autostart">ഫോൺ ആപ്പ് നിർത്താതിരിക്കാൻ ഓട്ടോ-സ്റ്റാർട്ട് അനുവദിക്കുക</string>
 </resources>
