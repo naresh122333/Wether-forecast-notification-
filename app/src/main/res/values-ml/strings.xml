@@ -195,4 +195,9 @@
     <string name="short_rain">ചുരുക്കിയ സന്ദേശം</string>
     <string name="likely_rain">മഴയ്ക്ക് കൂടുതൽ സാധ്യത</string>
     <string name="sound">ശബ്ദം</string>
+    <string name="next_notification">അടുത്ത അറിയിപ്പ്: %1$s</string>
+    <string name="last_check">അവസാന പരിശോധന: %1$s.</string>
+    <string name="setup_autostart">ഫോൺ ആപ്പ് നിർത്താതിരിക്കാൻ ഓട്ടോ-സ്റ്റാർട്ട് അനുവദിക്കുക</string>
+    <string name="test_closed">ആപ്പ് അടച്ച് പരീക്ഷിക്കുക</string>
+    <string name="test_closed_how">ഇപ്പോൾ ആപ്പ് അടയ്ക്കുക. ഒരു മിനിറ്റിനുള്ളിൽ ഫോൺ സംസാരിക്കും. സംസാരിച്ചില്ലെങ്കിൽ, അടച്ച ആപ്പ് ഫോൺ നിർത്തുകയാണ്: അപ്പോൾ ആപ്പ് ക്രമീകരണങ്ങളിൽ ഓട്ടോ-സ്റ്റാർട്ട് അനുവദിക്കുക.</string>
 </resources>

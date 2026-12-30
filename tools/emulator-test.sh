@@ -46,7 +46,9 @@ in_app() { # test names
 
 # --- the state of the phone
 
-exact_alarms() { [ "$API" -lt 31 ] || adb shell appops set $PKG SCHEDULE_EXACT_ALARM "$1"; }
+# Only on Android 12 can the user forbid them: earlier they need no permission, and later the app has one for good.
+can_forbid_alarms() { [ "$API" -eq 31 ] || [ "$API" -eq 32 ]; }
+exact_alarms() { ! can_forbid_alarms || adb shell appops set $PKG SCHEDULE_EXACT_ALARM "$1"; }
 notifications() { [ "$API" -lt 33 ] || adb shell pm "$1" $PKG android.permission.POST_NOTIFICATIONS; }
 battery_limits() { # on | off
   if [ "$1" = off ]; then adb shell dumpsys deviceidle whitelist +$PKG; else adb shell dumpsys deviceidle whitelist -$PKG; fi > /dev/null
@@ -74,16 +76,27 @@ start_app() { # with the screen on, or Android would not really open it
 }
 
 close_app() { # home, then until the process is gone, then the screen off
-  adb shell input keyevent KEYCODE_HOME
+  if [ "$API" -lt 28 ]; then # its emulator ignores the key
+    adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.HOME > /dev/null
+  else
+    adb shell input keyevent KEYCODE_HOME
+  fi
   for _ in $(seq 1 60); do
-    adb shell am kill $PKG
+    if [ "$API" -lt 28 ]; then # am kill has no effect there; this is what the phone does when it needs the memory
+      adb shell "kill -9 \$(pidof $PKG)" || true
+    else
+      adb shell am kill $PKG
+    fi
     sleep 1
     if ! adb shell pidof $PKG > /dev/null; then
       adb shell input keyevent KEYCODE_SLEEP
       return 0
     fi
   done
-  echo "The app would not close"; return 1
+  echo "The app would not close"
+  adb shell dumpsys activity activities | grep -E "ResumedActivity|FocusedActivity" | head -3 || true
+  adb shell dumpsys activity processes $PKG | grep -E "ProcessRecord|adj|State|Services" | head -12 || true
+  return 1
 }
 
 # A place whose alert is always due, and nothing announced yet, with the app closed.
@@ -91,9 +104,9 @@ closed_with_warning_due() { # network: enable | disable, test that prepares it
   network "$1"
   in_app "${2:-seedWarning}"
   start_app
-  # Android runs the first check by itself soon after the app opens. Let it finish, so that the only check
-  # from here on is the one that the test starts.
-  for _ in $(seq 1 30); do if spoken; then break; fi; sleep 1; done
+  # Android runs the first check by itself soon after the app opens, or else the app's alarm does after a minute. Let it
+  # finish, so that the only check from here on is the one that the test starts.
+  for _ in $(seq 1 90); do if spoken; then break; fi; sleep 1; done
   close_app
   adb shell "run-as $PKG sed -i '/ledger:/d;/told:/d' shared_prefs/weather_voice.xml"
   mark
@@ -138,6 +151,7 @@ setup_steps() { notifications revoke; exact_alarms deny; battery_limits on; in_a
 inside() {
   in_app addingAPlaceByHand homeShowsWhatABackgroundCheckBrings myAlertByHand highRiskByHand listenToTheComingWeather \
     languageInSettings turningThePhoneChangesNoAlert newWeatherDoesNotDisturbTyping likelyRainIsReadAloud rainByHand \
+    aNewLimitIsToldWithinAMinute testWithTheAppClosedByHand \
     dangerIsRepeatedUntilItIsCalledOff alertsOnceInTheChosenLanguage ownAlertSentences riskAndOutlookSentences screens \
     realServiceAnswers outlookOfRealWeather searchInEveryLanguage currentLocation quietRules
 }
@@ -246,6 +260,9 @@ save_results() { # once, before the restart wipes the log
 trap save_results EXIT
 
 echo "Android API $API, part: $PART"
+if [ "$API" -lt 28 ]; then # there only root may switch the network
+  adb root; sleep 3; adb wait-for-device
+fi
 adb install -r -g app/build/outputs/apk/debug/app-debug.apk
 adb install -r -g app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
 adb logcat -G 8M; adb logcat -c || true
@@ -267,13 +284,15 @@ echo "Load: $(adb shell uptime)"
 closed_part() { # what the app does while it is closed
   scenario "the voice is ready" one_voice
   scenario "daily forecast is spoken on time with the app closed, in deep sleep, without a connection" spoken_on_time seedDaily daily:daily
+  scenario "rain is announced three hours before, with the app closed, in deep sleep, without a connection" spoken_on_time seedRain RAIN:place
   scenario "own alert is spoken when its weather starts, with the app closed, in deep sleep, without a connection" spoken_on_time seedMyStart mine:mine
   scenario "reminder of a danger is spoken when it starts, with the app closed, in deep sleep, without a connection" spoken_on_time seedRisk risk:danger-heat
-  scenario "own important alert is spoken in quiet hours on a silent phone, with the app closed" important_on_silent
+  # Android 8 has no command that lets a test silence the phone.
+  [ "$API" -lt 28 ] || scenario "own important alert is spoken in quiet hours on a silent phone, with the app closed" important_on_silent
   scenario "warning is spoken with the app closed, in deep sleep, without battery limits" warning_asleep
   scenario "warning is spoken with the app closed, in deep sleep, without a connection" warning_offline
   scenario "warning is spoken with the app closed, with battery limits but exact alarms allowed" warning_by_alarm
-  scenario "warning is spoken with the app closed and neither permission" warning_without_permissions
+  ! can_forbid_alarms || scenario "warning is spoken with the app closed and neither permission" warning_without_permissions
 }
 
 open_part() { # the screens, and what needs a call or a restart

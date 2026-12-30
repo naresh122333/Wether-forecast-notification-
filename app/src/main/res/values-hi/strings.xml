@@ -195,4 +195,9 @@
     <string name="short_rain">छोटा संदेश</string>
     <string name="likely_rain">बारिश की अधिक संभावना</string>
     <string name="sound">ध्वनि</string>
+    <string name="next_notification">अगली सूचना: %1$s</string>
+    <string name="last_check">पिछली जाँच: %1$s।</string>
+    <string name="setup_autostart">ऑटो-स्टार्ट की अनुमति दें, ताकि फ़ोन ऐप को बंद न करे</string>
+    <string name="test_closed">ऐप बंद करके जाँचें</string>
+    <string name="test_closed_how">अब ऐप बंद करें। एक मिनट में फ़ोन बोलेगा। अगर वह चुप रहे, तो फ़ोन बंद ऐप को रोक रहा है: तब ऐप सेटिंग में ऑटो-स्टार्ट की अनुमति दें।</string>
 </resources>

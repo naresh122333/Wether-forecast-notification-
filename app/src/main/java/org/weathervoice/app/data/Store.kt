@@ -4,15 +4,17 @@ import android.content.Context
 import android.content.SharedPreferences
 import org.json.JSONArray
 import org.json.JSONObject
+import org.weathervoice.app.core.AlertType
 import org.weathervoice.app.core.Dangers
 import org.weathervoice.app.core.Forecast
 import org.weathervoice.app.core.Ledger
+import org.weathervoice.app.core.Lookout
+import org.weathervoice.app.core.Memory
 import org.weathervoice.app.core.MyAlert
 import org.weathervoice.app.core.OpenMeteo
 import org.weathervoice.app.core.Outlook
 import org.weathervoice.app.core.Place
 import org.weathervoice.app.core.RiskState
-import org.weathervoice.app.core.RiskStep
 import org.weathervoice.app.core.Told
 import java.util.concurrent.ConcurrentHashMap
 
@@ -32,6 +34,9 @@ class Store(context: Context) {
     var respectSilent: Boolean by bool("respectSilent", true)
     var severeOverride: Boolean by bool("severeOverride", true)
     var speedPercent: Int by int("speedPercent", 100)
+
+    /** When the app last checked by itself. */
+    var lastCheck: Long by long("lastCheck")
 
     fun places(): List<Place> {
         val a = JSONArray(prefs.getString("places", "[]"))
@@ -104,15 +109,7 @@ class Store(context: Context) {
     private fun writeAlerts(all: List<MyAlert>) =
         prefs.edit().putString("alerts", JSONArray(all.map { it.toJson() }).toString()).apply()
 
-    fun told(alert: String, place: String) = Told.decode(prefs.getString("told:$alert:$place", null))
-    fun saveTold(alert: String, place: String, t: Told) = prefs.edit().putString("told:$alert:$place", t.encode()).apply()
-
     fun risk(danger: String, place: String) = RiskState.decode(prefs.getString(riskKey(danger, place), null))
-
-    /** Reads, decides and writes in a single step, so that a check cannot undo a press on "Stop reminders". */
-    fun stepRisk(danger: String, place: String, step: (RiskState?) -> RiskStep): RiskStep = synchronized(LOCK) {
-        step(risk(danger, place)).also { prefs.edit().putString(riskKey(danger, place), it.state?.encode()).apply() }
-    }
 
     /** No more reminders about the event that [key] is about at present. */
     fun stopRisk(key: String) = synchronized(LOCK) {
@@ -129,9 +126,30 @@ class Store(context: Context) {
     private fun write(all: List<Place>) =
         prefs.edit().putString("places", JSONArray(all.map { it.toJson() }).toString()).apply()
 
-    fun ledger(id: String) = Ledger.decode(prefs.getString("ledger:$id", "").orEmpty())
-    fun saveLedger(id: String, l: Ledger) = prefs.edit().putString("ledger:$id", l.encode()).apply()
-    fun clearLedger(id: String) = prefs.edit().remove("ledger:$id").apply()
+    fun lookout(p: Place): Lookout {
+        fun List<MyAlert>.here() = filter { it.on && it.appliesTo(p.id) }
+        return Lookout(p.rules, dangers().here(), alerts().here())
+    }
+
+    /** What has been told about a place. */
+    fun memory(id: String) = Memory(
+        Ledger.decode(prefs.getString("ledger:$id", "").orEmpty()),
+        alerts().associate { it.id to Told.decode(prefs.getString("told:${it.id}:$id", null)) },
+        dangers().mapNotNull { d -> risk(d.id, id)?.let { d.id to it } }.toMap(),
+    )
+
+    /** Reads, decides and writes in a single step, so that a check cannot undo a press on "Stop reminders". */
+    fun <T> remember(id: String, decide: (Memory) -> Pair<T, Memory>): T = synchronized(LOCK) {
+        val (result, m) = decide(memory(id))
+        val edit = prefs.edit().putString("ledger:$id", m.ledger.encode())
+        for ((alert, t) in m.told) edit.putString("told:$alert:$id", t.encode())
+        for (d in dangers()) edit.putString(riskKey(d.id, id), m.risks[d.id]?.encode())
+        edit.apply()
+        result
+    }
+
+    /** Forgets what was told about some kinds of weather, because the limits for them have changed. */
+    fun forgetTold(id: String, vararg types: AlertType) = remember(id) { Unit to it.copy(ledger = it.ledger.without(types.toList())) }
     fun forgetWeather(id: String) = prefs.edit().remove("ledger:$id").remove("weather:$id").apply()
 
     fun lastDaily(id: String, default: Long) = prefs.getLong("daily:$id", default)
@@ -161,6 +179,8 @@ class Store(context: Context) {
 
     private fun bool(key: String, default: Boolean) = Pref({ prefs.getBoolean(key, default) }) { prefs.edit().putBoolean(key, it).apply() }
     private fun int(key: String, default: Int) = Pref({ prefs.getInt(key, default) }) { prefs.edit().putInt(key, it).apply() }
+
+    private fun long(key: String) = Pref({ prefs.getLong(key, 0) }) { prefs.edit().putLong(key, it).apply() }
 
     private class Pref<T>(val read: () -> T, val save: (T) -> Unit) {
         operator fun getValue(o: Any?, p: kotlin.reflect.KProperty<*>) = read()

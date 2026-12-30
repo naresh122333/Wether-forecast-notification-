@@ -13,16 +13,14 @@ import android.content.Intent
 import android.os.Build
 import android.os.SystemClock
 import android.util.Log
-import org.weathervoice.app.core.DailySchedule
-import org.weathervoice.app.core.MyAlertRules
-import org.weathervoice.app.core.RiskRules
+import org.weathervoice.app.R
+import org.weathervoice.app.core.Heartbeat
 import org.weathervoice.app.data.Store
-import org.weathervoice.app.data.Weather
-import java.time.ZoneId
 
 object Scheduler {
     private const val REGULAR = 3
     const val WHEN_ONLINE = 2
+    const val TEST = "test"
     private const val OLD_REGULAR = 1 // in version 1.0 it ran only with a connection
 
     /** Call when the app opens, after a restart and after settings change. */
@@ -49,41 +47,43 @@ object Scheduler {
     fun canBeExact(c: Context) =
         Build.VERSION.SDK_INT < 31 || c.getSystemService(AlarmManager::class.java).canScheduleExactAlarms()
 
-    /** Sets the alarm for the next daily forecast, reminder or moment of the user's own alerts, whichever comes first. */
-    fun scheduleNext(context: Context) {
+    /** Sets the alarm for whatever comes next, but not for anything before [notBeforeMs]. */
+    fun scheduleNext(context: Context, notBeforeMs: Long = 0) {
         val alarms = context.getSystemService(AlarmManager::class.java)
         val intent = PendingIntent.getBroadcast(
             context, 0, Intent(context, AlarmReceiver::class.java),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         val store = Store(context)
-        val now = System.currentTimeMillis()
-        val nowSec = now / 1000
-        val places = store.places()
-        val alerts = store.alerts().filter { a -> a.on && places.any { a.appliesTo(it.id) } }
-        val dangers = store.dangers().filter { it.on }
-        val times = places.filter { it.rules.dailyOn }.flatMap { it.rules.dailyTimes } +
-            alerts.filter { it.eveningBefore }.map { it.eveningAt }
-        val moments = places.flatMap { p ->
-            val forecast = Weather.cached(store, p.id, Checker.USABLE_AGE_MS) ?: return@flatMap emptyList()
-            alerts.filter { it.appliesTo(p.id) }.mapNotNull { MyAlertRules.nextMoment(it, forecast, nowSec) } +
-                dangers.filter { it.appliesTo(p.id) }.mapNotNull { RiskRules.next(it, forecast, store.risk(it.id, p.id), nowSec) }
-        }.map { it * 1000 }
-        val next = (moments + listOfNotNull(DailySchedule.next(times, now, ZoneId.systemDefault()))).minOrNull()
-        if (next == null) {
+        if (store.places().isEmpty()) {
             alarms.cancel(intent)
             return
         }
+        val now = System.currentTimeMillis()
+        setAlarm(context, listOfNotNull(Planner.wakeUp(store, now), Heartbeat.next(store.lastCheck, now)).min().coerceAtLeast(notBeforeMs), intent)
+    }
+
+    private fun setAlarm(context: Context, atMs: Long, intent: PendingIntent) {
+        val alarms = context.getSystemService(AlarmManager::class.java)
         try {
             if (canBeExact(context)) {
-                alarms.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next, intent)
+                alarms.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, atMs, intent)
                 return
             }
         } catch (e: SecurityException) { // permission withdrawn in between
             Log.w("Scheduler", "Exact alarm refused", e)
         }
-        alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next, intent)
+        alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, atMs, intent)
     }
+
+    /** Tells something in a minute, the way alerts are told, so that the user can close the app and see whether the phone lets it. */
+    fun test(context: Context, said: Utterance) = setAlarm(
+        context, System.currentTimeMillis() + 60_000,
+        PendingIntent.getBroadcast(
+            context, 2, Intent(context, AlarmReceiver::class.java).putExtra(VoiceService.TEXTS, Utterance.encode(listOf(said))).putExtra(TEST, true),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        ),
+    )
 
     /**
      * Hands texts found by the regular check to [VoiceService]. From Android 17 only a foreground
@@ -107,16 +107,21 @@ object Scheduler {
     }
 }
 
-/** A daily forecast, a reminder or a moment of the user's own alerts is due, or a warning is waiting to be spoken. */
+/** It is time for a check, or something is waiting to be spoken. */
 class AlarmReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
         val waiting = Utterance.decode(intent?.getStringArrayExtra(VoiceService.TEXTS))
         if (waiting.isNotEmpty()) {
+            if (intent?.hasExtra(Scheduler.TEST) == true) {
+                Log.i("Scheduler", "Time for the test")
+                Notifier.show(context, Scheduler.TEST, Notifier.Kind.MINE, R.string.test_closed, waiting.first())
+            }
             VoiceService.start(context, VoiceService.SPEAK, waiting)
             return
         }
         Log.i("Scheduler", "Time for a check")
-        Scheduler.scheduleNext(context)
+        // The check plans anew when it is done. If it should fail, the same alert must not wake the phone every minute.
+        Scheduler.scheduleNext(context, System.currentTimeMillis() + 10 * 60_000L)
         if (!VoiceService.start(context, VoiceService.CHECK)) Scheduler.checkWhenOnline(context)
     }
 }

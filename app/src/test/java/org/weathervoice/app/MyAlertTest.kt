@@ -108,11 +108,30 @@ class MyAlertTest {
     @Test fun plansTheNextMoment() {
         val f = forecast(rainy = setOf(10, 11, 12))
         val a = alert(rain).copy(hoursBefore = 3, atStart = true, atEnd = true)
-        assertEquals(t(7), MyAlertRules.nextMoment(a, f, t(0)))
-        assertEquals(t(10), MyAlertRules.nextMoment(a, f, t(7)))
-        assertEquals(t(12), MyAlertRules.nextMoment(a, f, t(10)))
-        assertNull(MyAlertRules.nextMoment(a, f, t(12)))
-        assertNull(MyAlertRules.nextMoment(alert(rain), f, t(0)))
+        var told = Told()
+        fun next(h: Int) = MyAlertRules.next(a, f, told, t(h), h * 60)
+        fun tell(h: Int, m: Moment) = due(a, f, told, h.toDouble())!!.let { assertEquals(m, it.moment); told = told.after(it, 0) }
+        assertEquals(t(7), next(0))
+        assertEquals("due now", t(7) + 60, next(7))
+        tell(7, Moment.BEFORE)
+        assertEquals(t(10), next(7))
+        tell(10, Moment.START)
+        assertEquals(t(12), next(10))
+        tell(12, Moment.END)
+        assertNull(next(12))
+        assertNull(MyAlertRules.next(alert(rain), f, Told(), t(0), 0))
+    }
+
+    /** Made when the rain is near or already falling: not to wait for the next rain. */
+    @Test fun whatIsFoundLateIsToldAtOnce() {
+        val f = forecast(rainy = setOf(10, 11, 12))
+        val a = alert(rain).copy(hoursBefore = 3)
+        assertEquals("an hour before instead of three", t(9) + 60, MyAlertRules.next(a, f, Told(), t(9), 9 * 60))
+        assertEquals(Moment.BEFORE, due(a, f, Told(), 9.0)!!.moment)
+        val late = due(a, f, Told(), 11.0)!!
+        assertEquals(Moment.START, late.moment)
+        assertNull("only once", due(a, f, Told().after(late, 0), 11.5))
+        assertNull("only the end was asked for", due(alert(rain).copy(atEnd = true), f, Told(), 11.0))
     }
 
     @Test fun survivesSaving() {

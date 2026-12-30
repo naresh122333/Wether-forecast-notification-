@@ -15,19 +15,25 @@ class RainVoiceTest {
     private fun t(hour: Int) = midnight + hour * 3600L
     private fun rain(p: Double) = Alert(AlertType.RAIN, p, 1000L, false)
     private fun chances(vararg c: Double) = Forecast(19800, c.mapIndexed { h, v -> Hour(t(h), rainChance = v, rainMm = 0.0, code = 3) }, emptyList())
-    private fun told(f: Forecast, r: Rules = rules) = AlertRules.evaluate(f, r, t(0)).single()
+    private fun told(f: Forecast, r: Rules = rules) = AlertRules.find(f, r, t(0)).single().alert
+    private fun level(chance: Double, r: Rules) = AlertRules.find(chances(chance), r, t(0)).single().level
 
     @Test fun highChanceBreaksCooldownOnlyOnce() {
-        val log = Ledger()
-        log.record(rain(30.0), 1000L)
-        assertFalse(log.shouldSend(rain(60.0), 1100L))
-        assertTrue(log.shouldSend(rain(70.0), 1200L, likely = true))
-        log.record(rain(70.0), 1200L, likely = true)
+        val allDay = Period(1000L, 90_000L)
+        fun found(p: Double, level: Level) = Found(rain(p), level, allDay, allDay)
+        var log = Ledger().after(found(30.0, Level.USUAL), 1000L)
+        assertFalse(log.isNew(found(60.0, Level.USUAL), 1100L))
+        assertTrue(log.isNew(found(70.0, Level.LIKELY), 1200L))
+        log = log.after(found(70.0, Level.LIKELY), 1200L)
         val saved = Ledger.decode(log.encode())
-        assertFalse(saved.shouldSend(rain(90.0), 1300L, likely = true))
-        assertTrue(saved.shouldSend(rain(90.0).copy(severe = true), 1300L, likely = true))
-        assertFalse("saved by an older version", Ledger.decode("RAIN,1000,true").shouldSend(rain(90.0), 1100L, likely = true))
-        assertTrue("saved by an older version", Ledger.decode("RAIN,1000,false").shouldSend(rain(90.0), 1100L, likely = true))
+        assertFalse(saved.isNew(found(90.0, Level.LIKELY), 1300L))
+        assertFalse("less than was told", saved.isNew(found(30.0, Level.USUAL), 1300L))
+        assertTrue(saved.isNew(found(90.0, Level.SEVERE), 1300L))
+        // Saved by an older version, which did not know how long the weather lasts.
+        assertFalse(Ledger.decode("RAIN,1000,true").isNew(found(90.0, Level.LIKELY), 1100L))
+        assertTrue(Ledger.decode("RAIN,1000,false").isNew(found(90.0, Level.LIKELY), 1100L))
+        assertFalse(Ledger.decode("RAIN,1000,false,true").isNew(found(90.0, Level.LIKELY), 1100L))
+        assertTrue(Ledger.decode("RAIN,1000,false,true").isNew(found(90.0, Level.LIKELY), 1000L + 7 * 3600))
     }
 
     @Test fun onlyLikelyRainIsReadAloud() {
@@ -38,7 +44,8 @@ class RainVoiceTest {
         assertTrue("other weather has no such limit", Alert(AlertType.WIND, 50.0, 1000L, false).isAloud(rules))
         val silent = rules.copy(rain = Limit(true, 1, aloud = false))
         assertFalse(rain(80.0).isAloud(silent))
-        assertFalse("without a voice, all rain is alike", rain(80.0).isLikelyRain(silent))
+        assertEquals(listOf(Level.USUAL, Level.LIKELY), listOf(level(69.0, rules), level(70.0, rules)))
+        assertEquals("without a voice, all rain is alike", Level.USUAL, level(80.0, silent))
     }
 
     @Test fun rulesOfOlderVersionsStayAsTheyWere() {
@@ -46,11 +53,11 @@ class RainVoiceTest {
         val old = Rules.from(JSONObject("""{"rain":{"on":true,"value":50,"aloud":true}}"""))
         assertEquals(Rules(), old)
         assertTrue(rain(50.0).isAloud(old))
-        assertFalse("nothing stands out", rain(95.0).isLikelyRain(old))
+        assertEquals("nothing stands out", Level.USUAL, level(95.0, old))
         // A limit for the voice below the one for the notification changes nothing.
         val below = Rules(rain = Limit(true, 50), rainVoiceAt = 30)
         assertEquals(50, below.likelyAt)
-        assertFalse(rain(95.0).isLikelyRain(below))
+        assertEquals(Level.USUAL, level(95.0, below))
     }
 
     /** "In an hour, 75 percent" would be wrong if it is 5 percent in an hour and 75 in five hours. */
@@ -62,8 +69,8 @@ class RainVoiceTest {
         // Also without a limit of its own for the voice, but from 50 percent on, the first hour counts as before.
         assertEquals(t(3), told(chances(10.0, 20.0, 30.0, 50.0, 90.0), Rules(rain = Limit(true, 10), leadHours = 6)).time)
         assertEquals(t(1), told(chances(10.0, 50.0, 60.0, 90.0), Rules(rain = Limit(true, 50))).time)
-        assertTrue(AlertRules.evaluate(chances(0.0, 0.0), rules, t(0)).isEmpty())
-        assertTrue(AlertRules.evaluate(chances(Double.NaN, Double.NaN), rules, t(0)).isEmpty())
+        assertTrue(AlertRules.find(chances(0.0, 0.0), rules, t(0)).isEmpty())
+        assertTrue(AlertRules.find(chances(Double.NaN, Double.NaN), rules, t(0)).isEmpty())
         assertFalse("too far ahead", told(chances(1.0, 1.0, 1.0, 1.0, 1.0, 75.0), rules.copy(leadHours = 3)).isAloud(rules))
     }
 
@@ -89,11 +96,12 @@ class RainVoiceTest {
             val f = chances(*DoubleArray(72) { v = (v + r.nextDouble(-25.0, 25.0)).coerceIn(0.0, 100.0); if (r.nextInt(15) == 0) Double.NaN else v })
             val limits = Rules(rain = Limit(true, listOf(1, 10, 30, 50, 80).random(r)), rainVoiceAt = r.nextInt(1, 101), leadHours = r.nextInt(1, 13))
             val now = t(r.nextInt(48)) + r.nextInt(3600)
-            AlertRules.evaluate(f, limits, now).firstOrNull()?.let { a ->
+            for (x in AlertRules.find(f, limits, now)) {
+                val a = x.alert
                 val then = f.hours.single { it.time == a.time }.rainChance
                 assertTrue("seed $seed: told from the limit on", a.value >= limits.rain.value && then >= limits.rain.value)
                 assertTrue("seed $seed: at least half of ${a.value}, but $then", then >= a.value / 2)
-                if (a.isLikelyRain(limits)) { likely++; assertTrue("seed $seed: likely at that time", then >= limits.likelyAt && a.isAloud(limits)) }
+                if (x.level == Level.LIKELY) { likely++; assertTrue("seed $seed: likely at that time", then >= limits.likelyAt && a.isAloud(limits)) }
             }
             for (day in Outlook.days(Outlook.builtIn(limits), f, now, 2)) for (s in Outlook.stretches(day)) {
                 val said = s.facts.single().value // rounded

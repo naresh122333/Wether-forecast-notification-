@@ -122,6 +122,23 @@ data class Day(val epochDay: Long, val code: Int, val high: Double, val low: Dou
 /** Some hours in one: the temperature at their beginning, the worst weather and the highest chance of rain in them. */
 data class Step(val time: Long, val temp: Double, val code: Int, val rainChance: Double)
 
+/** From [start] up to [end], in epoch seconds. */
+data class Period(val start: Long, val end: Long) {
+    /** Whether both are about the same weather: they overlap, or there is hardly a pause between them. */
+    fun meets(o: Period) = start <= o.end + 3600 && o.start <= end + 3600
+}
+
+/** The stretches of time for which something [holds]. A pause of a single hour does not end one. */
+fun List<Hour>.runs(holds: (Hour) -> Boolean): List<List<Hour>> {
+    val runs = ArrayList<MutableList<Hour>>()
+    for (h in this) {
+        if (!holds(h)) continue
+        val run = runs.lastOrNull()
+        if (run != null && h.time - run.last().time <= 2 * 3600) run += h else runs += mutableListOf(h)
+    }
+    return runs
+}
+
 data class Forecast(val offsetSeconds: Int, val hours: List<Hour>, val days: List<Day>) {
     /** How it goes on from the next full hour: up to [count] steps of [length] hours. */
     fun steps(nowSec: Long, count: Int, length: Int): List<Step> = hours.filter { it.time > nowSec && !it.temp.isNaN() }.chunked(length).take(count).map { h ->

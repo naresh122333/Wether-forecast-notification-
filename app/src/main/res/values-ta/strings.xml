@@ -195,4 +195,9 @@
     <string name="short_rain">சுருக்கமான செய்தி</string>
     <string name="likely_rain">மழைக்கு அதிக வாய்ப்பு</string>
     <string name="sound">ஒலி</string>
+    <string name="next_notification">அடுத்த அறிவிப்பு: %1$s</string>
+    <string name="last_check">கடைசிச் சோதனை: %1$s.</string>
+    <string name="setup_autostart">ஃபோன் செயலியை நிறுத்தாமல் இருக்க ஆட்டோ-ஸ்டார்ட்டை அனுமதிக்கவும்</string>
+    <string name="test_closed">செயலியை மூடிச் சோதி</string>
+    <string name="test_closed_how">இப்போது செயலியை மூடவும். ஒரு நிமிடத்தில் ஃபோன் பேசும். பேசாவிட்டால், மூடிய செயலியை ஃபோன் நிறுத்துகிறது: அப்போது செயலி அமைப்புகளில் ஆட்டோ-ஸ்டார்ட்டை அனுமதிக்கவும்.</string>
 </resources>

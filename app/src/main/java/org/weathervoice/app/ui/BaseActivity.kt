@@ -1,8 +1,10 @@
 package org.weathervoice.app.ui
 
+import android.annotation.SuppressLint
 import android.app.AlertDialog
 import android.content.Context
 import android.content.res.Configuration
+import android.graphics.text.LineBreaker
 import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
@@ -18,6 +20,7 @@ import org.weathervoice.app.R
 import org.weathervoice.app.alerts.Checker
 import org.weathervoice.app.alerts.Messages
 import org.weathervoice.app.alerts.Notifier
+import org.weathervoice.app.alerts.Planner
 import org.weathervoice.app.alerts.Scheduler
 import org.weathervoice.app.core.Day
 import org.weathervoice.app.core.Forecast
@@ -121,6 +124,10 @@ abstract class BaseActivity : Look() {
             }
         }
         if (Build.VERSION.SDK_INT < 30) root.fitsSystemWindows = true
+        if (Build.VERSION.SDK_INT < 28) { // before Android 9, a text field further down took the cursor by itself, and the page went there
+            root.isFocusableInTouchMode = true
+            root.defaultFocusHighlightEnabled = false
+        }
         setContentView(root)
         if (oldScroll > 0) scroll.post { scroll.scrollTo(0, oldScroll) }
     }
@@ -162,11 +169,22 @@ abstract class BaseActivity : Look() {
                 if (!beside) addView(picture)
             }, top = if (onClick == null) 0 else 8)
             if (full) steps(f, nowSec, alone = onClick == null)
+            nextNotification(p)?.let { wide(skyFact(R.drawable.ic_bell, it), top = if (full) 10 else 6) }
             store.weather(p.id)?.let { w ->
                 val t = Instant.ofEpochMilli(w.fetchedMs).atZone(ZoneId.systemDefault())
-                wide(label(getString(R.string.updated, clock(t.hour * 60 + t.minute)), 13f, color = R.color.on_sky_soft), top = if (full) 10 else 6)
+                wide(label(getString(R.string.updated, clock(t.hour * 60 + t.minute)), 13f, color = R.color.on_sky_soft), top = if (full) 4 else 2)
             }
         }
+    }
+
+    /** When the next notification about a place is due, if the forecast stays as it is. */
+    private fun nextNotification(p: Place): String? {
+        val now = System.currentTimeMillis()
+        val next = Planner.next(store, p, now) ?: return null
+        val offset = ZoneId.systemDefault().rules.getOffset(Instant.ofEpochMilli(next.atMs)).totalSeconds
+        fun day(ms: Long) = Math.floorDiv(ms / 1000 + offset, 86_400L)
+        val at = "${Messages.dayName(this, day(next.atMs), day(now))} ${Messages.clock(this, next.atMs / 1000, offset)}"
+        return getString(R.string.next_notification, "$at · ${next.what(this)}")
     }
 
     /** On two lines, if it must be, "Low 25°" stays together. */
@@ -175,10 +193,11 @@ abstract class BaseActivity : Look() {
 
     protected fun conditionName(code: Int) = getString(Messages.condition(code)).replaceFirstChar { it.uppercase() }
 
+    @SuppressLint("InlinedApi") // versions before Android 10 know this number from Layout
     private fun skyFact(res: Int, text: String) = row {
         addView(icon(res, R.color.on_sky_soft, 18))
         space(6)
-        addView(label(text, 14f, color = R.color.on_sky_soft), weight())
+        addView(label(text, 14f, color = R.color.on_sky_soft).apply { breakStrategy = LineBreaker.BREAK_STRATEGY_BALANCED }, weight())
     }
 
     /** The next half day, three hours in each column. */
@@ -197,10 +216,10 @@ abstract class BaseActivity : Look() {
         })
     }
 
-    /** "6 pm", in the words of the phone if they are short enough for a column. */
+    /** "6 PM", in the words of the phone if they are short enough for a column. */
     private fun hourName(hour: Int): String {
         val half = LocalTime.of(hour, 0).format(DateTimeFormatter.ofPattern("a", store.language.locale))
-        return "${(hour + 11) % 12 + 1}\u00A0${half.takeIf { it.length <= 2 } ?: if (hour < 12) "AM" else "PM"}"
+        return "${(hour + 11) % 12 + 1}\u00A0${half.takeIf { it.length <= 2 } ?: if (hour < 12) "AM" else "PM"}".uppercase()
     }
 
     protected fun rain(chance: Double) = row {
@@ -249,8 +268,9 @@ abstract class BaseActivity : Look() {
             .show()
     }
 
+    /** "7:00 AM". Android writes "am" for India, but the alerts say "AM". */
     protected fun clock(minutes: Int): String = LocalTime.of(minutes / 60, minutes % 60)
-        .format(DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withLocale(store.language.locale))
+        .format(DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withLocale(store.language.locale)).uppercase()
 
     protected fun pickTime(start: Int, done: (Int) -> Unit) = android.app.TimePickerDialog(
         this, { _, h, m -> done(h * 60 + m) }, start / 60, start % 60, android.text.format.DateFormat.is24HourFormat(this),
