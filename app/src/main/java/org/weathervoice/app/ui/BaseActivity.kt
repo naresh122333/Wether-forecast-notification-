@@ -1,12 +1,13 @@
 package org.weathervoice.app.ui
 
+import android.annotation.SuppressLint
 import android.app.AlertDialog
 import android.content.Context
 import android.content.res.Configuration
+import android.graphics.text.LineBreaker
 import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
-import android.text.Layout
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -192,10 +193,11 @@ abstract class BaseActivity : Look() {
 
     protected fun conditionName(code: Int) = getString(Messages.condition(code)).replaceFirstChar { it.uppercase() }
 
+    @SuppressLint("InlinedApi") // versions before Android 10 know this number from Layout
     private fun skyFact(res: Int, text: String) = row {
         addView(icon(res, R.color.on_sky_soft, 18))
         space(6)
-        addView(label(text, 14f, color = R.color.on_sky_soft).apply { breakStrategy = Layout.BREAK_STRATEGY_BALANCED }, weight())
+        addView(label(text, 14f, color = R.color.on_sky_soft).apply { breakStrategy = LineBreaker.BREAK_STRATEGY_BALANCED }, weight())
     }
 
     /** The next half day, three hours in each column. */
