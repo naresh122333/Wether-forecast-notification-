@@ -82,14 +82,21 @@ close_app() { # home, then until the process is gone, then the screen off
     adb shell input keyevent KEYCODE_HOME
   fi
   for _ in $(seq 1 60); do
-    adb shell am kill $PKG
+    if [ "$API" -lt 28 ]; then # am kill has no effect there; this is what the phone does when it needs the memory
+      adb shell "kill -9 \$(pidof $PKG)" || true
+    else
+      adb shell am kill $PKG
+    fi
     sleep 1
     if ! adb shell pidof $PKG > /dev/null; then
       adb shell input keyevent KEYCODE_SLEEP
       return 0
     fi
   done
-  echo "The app would not close"; adb shell dumpsys activity activities | grep -E "ResumedActivity|FocusedActivity" | head -3 || true; return 1
+  echo "The app would not close"
+  adb shell dumpsys activity activities | grep -E "ResumedActivity|FocusedActivity" | head -3 || true
+  adb shell dumpsys activity processes $PKG | grep -E "ProcessRecord|adj|State|Services" | head -12 || true
+  return 1
 }
 
 # A place whose alert is always due, and nothing announced yet, with the app closed.
@@ -280,7 +287,8 @@ closed_part() { # what the app does while it is closed
   scenario "rain is announced three hours before, with the app closed, in deep sleep, without a connection" spoken_on_time seedRain RAIN:place
   scenario "own alert is spoken when its weather starts, with the app closed, in deep sleep, without a connection" spoken_on_time seedMyStart mine:mine
   scenario "reminder of a danger is spoken when it starts, with the app closed, in deep sleep, without a connection" spoken_on_time seedRisk risk:danger-heat
-  scenario "own important alert is spoken in quiet hours on a silent phone, with the app closed" important_on_silent
+  # Android 8 has no command that lets a test silence the phone.
+  [ "$API" -lt 28 ] || scenario "own important alert is spoken in quiet hours on a silent phone, with the app closed" important_on_silent
   scenario "warning is spoken with the app closed, in deep sleep, without battery limits" warning_asleep
   scenario "warning is spoken with the app closed, in deep sleep, without a connection" warning_offline
   scenario "warning is spoken with the app closed, with battery limits but exact alarms allowed" warning_by_alarm

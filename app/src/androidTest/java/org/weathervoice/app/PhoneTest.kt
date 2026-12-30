@@ -86,10 +86,10 @@ class PhoneTest {
     private val realGet = Weather.get
     private val off = Limit(false, 50)
     private val audio = app.getSystemService(AudioManager::class.java)
-    /** None of the built-in alerts, and a daily forecast twelve hours away. */
-    private val silentRules = Rules(
-        dailyTimes = listOf((LocalTime.now().hour + 12) % 24 * 60), rain = off, hot = off, wind = off,
-    )
+    /** What a new place has, but with the daily forecast twelve hours away, so that it does not speak in the middle of a test. */
+    private val usualRules = Rules(dailyTimes = listOf((LocalTime.now().hour + 12) % 24 * 60))
+    /** None of the built-in alerts. */
+    private val silentRules = usualRules.copy(rain = off, hot = off, wind = off)
     private val todaysWeather = By.text(Pattern.compile("High\\h.+Low\\h.+")) // with spaces that do not break
 
     @get:Rule val test = TestName()
@@ -284,7 +284,7 @@ class PhoneTest {
         store.language = Lang.TELUGU
         store.quietOn = false
         store.withoutDangers()
-        store.add(Place("p", "Guntur", 16.3, 80.4))
+        store.add(Place("p", "Guntur", 16.3, 80.4, rules = usualRules))
 
         val first = Checker.run(app, 0).speech
         assertEquals(2, first.size) // storm and heat
@@ -467,7 +467,7 @@ class PhoneTest {
         fakeWeek()
         val store = Store(app)
         store.quietOn = false
-        store.add(Place("p", "Guntur", 16.3, 80.4))
+        store.add(Place("p", "Guntur", 16.3, 80.4, rules = usualRules))
         assertNotNull(Weather.refresh(store, store.place("p")!!))
         open(MainActivity::class.java)
         tapFor("Listen to the coming weather", By.text("Next 7 days"), "the choice of days")
@@ -509,7 +509,7 @@ class PhoneTest {
     @Test fun homeShowsWhatABackgroundCheckBrings() {
         Weather.get = { throw IOException("no connection") }
         val store = Store(app)
-        store.add(Place("p", "Guntur", 16.3, 80.4))
+        store.add(Place("p", "Guntur", 16.3, 80.4, rules = usualRules))
         open(MainActivity::class.java)
         find(By.text("No weather data yet"), "a place without weather")
         Thread.sleep(2000) // the screen's own attempt has failed by now
@@ -563,8 +563,8 @@ class PhoneTest {
         fakeWeather()
         val store = Store(app)
         show(MainActivity::class.java, null, "empty", "Which place")
-        store.add(Place("p", "Guntur", 16.3, 80.4))
-        store.add(Place("q", "Home village", 17.1, 81.2))
+        store.add(Place("p", "Guntur", 16.3, 80.4, rules = usualRules))
+        store.add(Place("q", "Home village", 17.1, 81.2, rules = usualRules))
         show(MainActivity::class.java, null, "home", "43")
         show(PlaceActivity::class.java, "p", "place", "Next 7 days")
         scrollTo("Strong wind")
@@ -785,12 +785,21 @@ class PhoneTest {
     }
 
     /** Uses the real service, so it also proves the addresses and field names are right. */
+    /** The service may be slow for a moment, which is no fault of the app. */
+    private fun realWeather(store: Store, p: Place): Forecast {
+        repeat(3) {
+            Weather.refresh(store, p)?.let { return it }
+            Thread.sleep(10_000)
+        }
+        throw AssertionError("The weather service does not answer")
+    }
+
     @Test fun realServiceAnswers() {
         val hit = Weather.search(app, "Hyderabad", Lang.ENGLISH).first()
         val store = Store(app)
         val p = Place("real", hit.name, hit.lat, hit.lon, rules = Rules(aqi = Limit(true, 200)))
         store.add(p)
-        val f = Weather.refresh(store, p)!!
+        val f = realWeather(store, p)
         val nowSec = System.currentTimeMillis() / 1000
         val hour = f.hourAt(nowSec)!!
         for ((name, v) in listOf("temp" to hour.temp, "chance" to hour.rainChance, "rain" to hour.rainMm, "gust" to hour.gust, "humidity" to hour.humidity, "uv" to hour.uv, "aqi" to hour.aqi)) {
@@ -812,7 +821,7 @@ class PhoneTest {
         for ((name, at) in cities) for ((kind, rules) in listOf("often" to often, "standard" to Rules())) {
             val p = Place("$name-$kind", name, at.first, at.second, rules = rules)
             store.add(p)
-            val f = Weather.refresh(store, p)!!
+            val f = realWeather(store, p)
             val now = System.currentTimeMillis() / 1000
             for (lang in Lang.entries) for (count in listOf(1, 7)) {
                 val texts = Messages.outlookAloud(app, lang, p, store.switchedOn(p), f, now, count)
@@ -970,7 +979,7 @@ class PhoneTest {
         fakeWeather()
         val store = Store(app)
         store.language = Lang.TELUGU
-        store.add(Place("p", "Guntur", 16.3, 80.4))
+        store.add(Place("p", "Guntur", 16.3, 80.4, rules = usualRules))
         val telugu = Lang.TELUGU.wrap(app)
         fun fix(what: Int) = click(By.desc("${telugu.getString(R.string.fix)}: ${telugu.getString(what)}"), "fix button")
         show(MainActivity::class.java, null, "setup", "Guntur")
